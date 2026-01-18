@@ -1,8 +1,8 @@
 # Repository settings applied via GitHub REST API by .github/workflows/apply-settings-and-rulesets.yml
 # This repo uses GitFlow: develop is default, main is stable release.
 
-description: "VS Code Tools Pack for WinCC OA"
-homepage: "https://github.com/winccoa-tools-pack"
+description: "WinCC OA VS Code extension for the Control TestFramework"
+homepage: "https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework"
 default_branch: "develop"
 
 has_issues: true

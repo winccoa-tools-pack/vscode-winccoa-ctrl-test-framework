@@ -1,14 +1,14 @@
 {
-  "name": "vscode-<your-repository>",
-  "displayName": "WinCC OA — <Your Extension Name>",
-  "description": "VS Code extension template for WinCC OA tools.",
-  "version": "0.0.2",
+  "name": "vscode-winccoa-ctrl-test-framework",
+  "displayName": "WinCC OA — Control TestFramework",
+  "description": "WinCC OA TestFramework integration to provide comprehensive testing capabilities within VS Code.",
+  "version": "0.0.1",
   "publisher": "winccoa-tools-pack",
   "author": "winccoa-tools-pack",
   "license": "MIT",
-  "icon": "resources/vscode-<your-repository>-icon.png",
+  "icon": "resources/vscode-winccoa-ctrl-test-framework-icon.png",
   "categories": [
-    "Other"
+    "Testing"
   ],
   "keywords": [
     "wincc-oa",
@@ -17,17 +17,21 @@
     "siemens",
     "etm",
     "industrial",
-    "automation"
+    "automation",
+    "ctrl",
+    "ctrlpp",
+    "testframework",
+    "testing"
   ],
   "private": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/winccoa-tools-pack/<your-repository>"
+    "url": "https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework"
   },
   "bugs": {
-    "url": "https://github.com/winccoa-tools-pack/<your-repository>/issues"
+    "url": "https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/issues"
   },
-  "homepage": "https://github.com/winccoa-tools-pack/<your-repository>#readme",
+  "homepage": "https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework#readme",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -45,7 +49,9 @@
     ]
   },
   "extensionDependencies": [
-    "RichardJanisch.winccoa-project-admin"
+    "RichardJanisch.winccoa-project-admin",
+    "RichardJanisch.winccoa-script-actions",
+    "RichardJanisch.winccoa-vscode-tests"
   ],
   "dependencies": {
     "@winccoa-tools-pack/npm-winccoa-core": "^0.1.1"

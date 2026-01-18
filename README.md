@@ -118,6 +118,12 @@ To apply settings/rulesets, provide an admin-capable token:
   - Classic PAT: scope `repo` (and authorize SSO if required)
   - Fine-grained PAT: repository access + **Administration: Read and write**
 
+## GitHub Project
+
+Work tracking is managed in the org-level GitHub Project:
+
+- https://github.com/orgs/winccoa-tools-pack/projects/3
+
 ## License
 
 MIT License. See https://github.com/winccoa-tools-pack/.github/blob/main/LICENSE.
