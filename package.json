@@ -37,22 +37,33 @@
   },
   "main": "./out/extension.js",
   "activationEvents": [
-    "onStartupFinished",
-    "onCommand:winccoa.<yourExtensionCommand>"
+    "onStartupFinished"
   ],
   "contributes": {
     "commands": [
       {
-        "command": "winccoa.<yourExtensionCommand>",
-        "title": "WinCC OA: Run <Your Command>"
+        "command": "winccoa.ctrlTestFramework.startTestRunner",
+        "title": "Start TestRunner (selected TEST_RUN_ID)",
+        "category": "WinCC OA TestFramework"
       }
-    ]
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "winccoa.ctrlTestFramework.startTestRunner",
+          "when": "resourceFilename == 'testRuns.config' || resourceFilename == 'testRuns.json'",
+          "group": "winccoa@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "winccoa.ctrlTestFramework.startTestRunner",
+          "when": "resourceFilename == 'testRuns.config' || resourceFilename == 'testRuns.json'",
+          "group": "winccoa@1"
+        }
+      ]
+    }
   },
-  "extensionDependencies": [
-    "RichardJanisch.winccoa-project-admin",
-    "RichardJanisch.winccoa-script-actions",
-    "RichardJanisch.winccoa-vscode-tests"
-  ],
   "dependencies": {
     "@winccoa-tools-pack/npm-winccoa-core": "^0.1.1"
   },
@@ -84,6 +95,9 @@
     "compile": "tsc -p ./ && npm run copy-fixtures",
     "copy-fixtures": "copyfiles -u 1 \"src/test/fixtures/**/*\" out/",
     "build": "npm run compile",
+    "start": "code --extensionDevelopmentPath=.",
+    "start:insiders": "code-insiders --extensionDevelopmentPath=.",
+    "dev": "npm run watch",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint \"src/**/*.ts\"",
