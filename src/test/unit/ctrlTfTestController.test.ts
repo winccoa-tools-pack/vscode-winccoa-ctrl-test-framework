@@ -13,9 +13,20 @@ suite('CtrlTfTestController Unit Tests', () => {
             subscriptions: [] as vscode.Disposable[],
         } as unknown as vscode.ExtensionContext;
 
-        const controller = registerCtrlTfTestController(fakeContext);
-        assert.strictEqual(controller.id, CTRLTF_TEST_CONTROLLER_ID);
-        assert.strictEqual(controller.label, CTRLTF_TEST_CONTROLLER_LABEL);
-        assert.ok(controller.items);
+        try {
+            const controller = registerCtrlTfTestController(fakeContext);
+            assert.strictEqual(controller.id, CTRLTF_TEST_CONTROLLER_ID);
+            assert.strictEqual(controller.label, CTRLTF_TEST_CONTROLLER_LABEL);
+            assert.ok(controller.items);
+        } finally {
+            // Ensure we don't leak a TestController between tests/activations.
+            for (const d of fakeContext.subscriptions) {
+                try {
+                    d.dispose();
+                } catch {
+                    // ignore
+                }
+            }
+        }
     });
 });

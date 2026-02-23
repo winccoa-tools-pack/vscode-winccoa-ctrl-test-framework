@@ -6,12 +6,31 @@ import {
     readOaTestRunDefinitions,
 } from './extension';
 
-export const CTRLTF_TEST_CONTROLLER_ID = 'winccoaTestController';
+export const CTRLTF_TEST_CONTROLLER_ID =
+    'winccoa-tools-pack.vscode-winccoa-ctrl-test-framework.winccoaTestController';
 export const CTRLTF_TEST_CONTROLLER_LABEL = 'WinCC OA CtrlTF TestFramework';
+
+const GLOBAL_SINGLETON_KEY = '__winccoa_ctrltf_test_controller_singleton__';
+type GlobalSingletonState = {
+    instance?: CtrlTfTestController;
+};
+
+function getGlobalSingletonState(): GlobalSingletonState {
+    const g = globalThis as unknown as Record<string, unknown>;
+    const existing = g[GLOBAL_SINGLETON_KEY];
+    if (existing && typeof existing === 'object') {
+        return existing as GlobalSingletonState;
+    }
+
+    const created: GlobalSingletonState = {};
+    g[GLOBAL_SINGLETON_KEY] = created;
+    return created;
+}
 
 export class CtrlTfTestController implements vscode.Disposable {
     public readonly testController: vscode.TestController;
     private readonly disposables: vscode.Disposable[] = [];
+    private autoDiscoveryEnabled = false;
 
     constructor() {
         this.testController = vscode.tests.createTestController(
@@ -206,6 +225,11 @@ export class CtrlTfTestController implements vscode.Disposable {
     }
 
     setAutoDiscovery(context: vscode.ExtensionContext): void {
+        if (this.autoDiscoveryEnabled) {
+            return;
+        }
+        this.autoDiscoveryEnabled = true;
+
         const watcherConfig = vscode.workspace.createFileSystemWatcher(
             '**/testRuns.config',
         );
@@ -227,6 +251,12 @@ export class CtrlTfTestController implements vscode.Disposable {
     }
 
     dispose(): void {
+        // Allow recreation in the same extension host after dispose.
+        const globalState = getGlobalSingletonState();
+        if (globalState.instance === this) {
+            globalState.instance = undefined;
+        }
+
         for (const d of this.disposables.splice(0)) {
             try {
                 d.dispose();
@@ -238,15 +268,13 @@ export class CtrlTfTestController implements vscode.Disposable {
     }
 }
 
-
-let singleton: CtrlTfTestController | undefined;
-
 export function getOrCreateCtrlTfTestController(): CtrlTfTestController {
-    if (!singleton) {
-        singleton = new CtrlTfTestController();
+    const globalState = getGlobalSingletonState();
+    if (!globalState.instance) {
+        globalState.instance = new CtrlTfTestController();
     }
 
-    return singleton;
+    return globalState.instance;
 }
 
 export function registerCtrlTfTestController(
@@ -260,4 +288,15 @@ export function registerCtrlTfTestController(
     controller.setAutoDiscovery(context);
     void controller.discoverTests();
     return controller.testController;
+}
+
+export function disposeCtrlTfTestController(): void {
+    const globalState = getGlobalSingletonState();
+    if (globalState.instance) {
+        try {
+            globalState.instance.dispose();
+        } finally {
+            globalState.instance = undefined;
+        }
+    }
 }

@@ -1,13 +1,40 @@
 // src/extension.ts
 import * as vscode from 'vscode';
 import { Buffer } from 'buffer';
-import { OaJsonValue, parseOaJson } from './testframework/oaJson';
-import { registerCtrlTfTestController } from './ctrlTfTestController';
-import { get } from 'http';
+import * as path from 'path';
+import { ExtensionOutputChannel } from './extensionOutput';
+import { EXTENSION_CONFIG_SECTION, EXTENSION_ID, EXTENSION_NAME } from './const';
+import { parseOaJson } from './testframework/oaJson';
+import { disposeCtrlTfTestController, registerCtrlTfTestController } from './ctrlTfTestController';
+import { cleanupCoreExtensionIntegration, setupCoreExtensionIntegration } from './otherExtensions';
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
+    // Initialize output channel
+    const outputChannel = ExtensionOutputChannel.initialize();
+    context.subscriptions.push(outputChannel);
+
+    ExtensionOutputChannel.info('Extension', `${EXTENSION_NAME} (${EXTENSION_ID}) activated`);
+    ExtensionOutputChannel.info('Extension', `Extension Path: ${context.extensionPath}`);
+    ExtensionOutputChannel.debug('Extension', `VS Code Version: ${vscode.version}`);
+
     // Register an (initially empty) Test Explorer controller.
     registerCtrlTfTestController(context);
+
+    // Setup Core extension integration if in automatic mode
+    await setupCoreExtensionIntegration(context);
+
+    // Watch for configuration changes
+    context.subscriptions.push(
+        vscode.workspace.onDidChangeConfiguration((e) => {
+            if (e.affectsConfiguration(`${EXTENSION_CONFIG_SECTION}.logLevel`)) {
+                ExtensionOutputChannel.updateLogLevel();
+            }
+            if (e.affectsConfiguration(`${EXTENSION_CONFIG_SECTION}.pathSource`)) {
+                // Re-setup Core integration when mode changes
+                void setupCoreExtensionIntegration(context);
+            }
+        }),
+    );
 
     const startTestRunnerDisposable = vscode.commands.registerCommand(
         'winccoa.ctrlTestFramework.startTestRunner',
@@ -39,10 +66,173 @@ export function activate(context: vscode.ExtensionContext) {
     );
 
     context.subscriptions.push(startTestRunnerDisposable);
+
+    const selectTestRunnerProjectDisposable = vscode.commands.registerCommand(
+        'winccoa.ctrlTestFramework.selectTestRunnerProject',
+        async () => {
+            vscode.window.showInformationMessage(
+                'Placeholder: Select TestRunner Project is not implemented yet.',
+            );
+        },
+    );
+    context.subscriptions.push(selectTestRunnerProjectDisposable);
+
+    const startTestSuiteDisposable = vscode.commands.registerCommand(
+        'winccoa.ctrlTestFramework.startTestSuite',
+        async (arg1?: unknown) => {
+            const testSuiteFileUri = await resolveTestSuiteFileUriFromArg(arg1);
+            if (!testSuiteFileUri) {
+                vscode.window.showWarningMessage(
+                    'No testSuite*.config found/selected. Use the context menu on a testSuite.config (or on a folder containing one).',
+                );
+                return;
+            }
+
+            const owningTestRunIds = await findOwningTestRunIdsForTestSuite(testSuiteFileUri);
+            if (owningTestRunIds.length === 0) {
+                vscode.window.showWarningMessage(
+                    `No TEST_RUNS entry found for ${vscode.workspace.asRelativePath(testSuiteFileUri, false)}.`,
+                );
+                return;
+            }
+
+            let selectedId: string | null = owningTestRunIds[0] ?? null;
+            if (owningTestRunIds.length > 1) {
+                const picked = await vscode.window.showQuickPick(
+                    owningTestRunIds.map((id) => {
+                        const def = getOaTestRunDefinitionById(id);
+                        return {
+                            label: id,
+                            description: def?.name,
+                            detail: def?.description,
+                        };
+                    }),
+                    {
+                        title: 'Select TEST_RUN_ID for this Test Suite',
+                        placeHolder: 'Multiple test runs reference this suite; pick one to start',
+                        matchOnDescription: true,
+                        matchOnDetail: true,
+                    },
+                );
+                selectedId = picked ? sanitizeTestRunId(picked.label) : null;
+            }
+
+            await vscode.commands.executeCommand(
+                'winccoa.ctrlTestFramework.startTestRunner',
+                selectedId,
+            );
+        },
+    );
+    context.subscriptions.push(startTestSuiteDisposable);
+}
+
+async function resolveTestSuiteFileUriFromArg(arg1?: unknown): Promise<vscode.Uri | null> {
+    if (arg1 instanceof vscode.Uri) {
+        try {
+            const stat = await vscode.workspace.fs.stat(arg1);
+            const isDir = (stat.type & vscode.FileType.Directory) !== 0;
+            if (!isDir) {
+                return arg1;
+            }
+
+            const exclude = '**/{node_modules,.git,out,dist}/**';
+            const candidates = await vscode.workspace.findFiles(
+                new vscode.RelativePattern(arg1, '**/testSuite*.config'),
+                exclude,
+                200,
+            );
+
+            if (candidates.length === 0) {
+                return null;
+            }
+            if (candidates.length === 1) {
+                return candidates[0];
+            }
+
+            const picked = await vscode.window.showQuickPick(
+                candidates.map((uri) => ({
+                    label: vscode.workspace.asRelativePath(uri, false),
+                    uri,
+                })),
+                {
+                    title: 'Select testSuite*.config',
+                    placeHolder: 'Multiple test suite configs found; pick the one to execute',
+                },
+            );
+
+            return picked?.uri ?? null;
+        } catch {
+            return null;
+        }
+    }
+
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+        return null;
+    }
+
+    const uri = editor.document.uri;
+    const filename = path.basename(uri.fsPath).toLowerCase();
+    if (filename.startsWith('testsuite') && filename.endsWith('.config')) {
+        return uri;
+    }
+
+    return null;
+}
+
+async function findOwningTestRunIdsForTestSuite(testSuiteFileUri: vscode.Uri): Promise<string[]> {
+    const testRunsFileUri = await findTestRunsFiles();
+    if (!testRunsFileUri) {
+        return [];
+    }
+
+    await readOaTestRunDefinitions(testRunsFileUri);
+    if (!cachedTestRunDefinitions) {
+        return [];
+    }
+
+    const suiteFileNorm = normalizeForCompare(testSuiteFileUri.fsPath);
+    const suiteIdFromPath = inferSuiteIdFromFilePath(testSuiteFileUri.fsPath);
+
+    const matches: string[] = [];
+    for (const def of Object.values(cachedTestRunDefinitions)) {
+        const suite = def.testSuite;
+        if (!suite) {
+            continue;
+        }
+
+        // Strong match: path ends with /<suiteId>/<configRelPath>
+        const expectedSuffix = `/${suite.id}/${suite.configRelPath}`;
+        if (suiteFileNorm.endsWith(normalizeForCompare(expectedSuffix))) {
+            matches.push(def.id);
+            continue;
+        }
+
+        // Fallback match: suite folder name equals suite id AND config filename matches.
+        const configFileName = path.basename(suite.configRelPath).toLowerCase();
+        const suiteFileName = path.basename(testSuiteFileUri.fsPath).toLowerCase();
+        if (suiteIdFromPath && suiteIdFromPath === suite.id && suiteFileName === configFileName) {
+            matches.push(def.id);
+        }
+    }
+
+    // De-dup (can happen via the two match modes)
+    return Array.from(new Set(matches));
+}
+
+function inferSuiteIdFromFilePath(filePath: string): string | null {
+    const parent = path.basename(path.dirname(filePath)).trim();
+    return parent.length > 0 ? parent : null;
+}
+
+function normalizeForCompare(p: string): string {
+    return p.replace(/\\/g, '/').toLowerCase();
 }
 
 export function deactivate() {
-    // Clean up if needed
+    ExtensionOutputChannel.info('Extension', `WinCC OA ${EXTENSION_NAME} Extension deactivated`);
+    cleanupCoreExtensionIntegration();
+    disposeCtrlTfTestController();
 }
 
 async function startTestRunner(testRunId: string | null): Promise<void> {
@@ -221,7 +411,7 @@ class OaTestSuiteDefinition  {
         this.testProjects = [];
     }
 
-    public initFromConfigFile(wsPath: string) : void {
+    public initFromConfigFile() : void {
         // Placeholder for future implementation
     }
 

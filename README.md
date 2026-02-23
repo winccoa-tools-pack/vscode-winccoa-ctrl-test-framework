@@ -122,12 +122,22 @@ To apply settings/rulesets, provide an admin-capable token:
 
 Work tracking is managed in the org-level GitHub Project:
 
-- https://github.com/orgs/winccoa-tools-pack/projects/3
+- <https://github.com/orgs/winccoa-tools-pack/projects/3>
 
 ## License
 
-MIT License. See https://github.com/winccoa-tools-pack/.github/blob/main/LICENSE.
+MIT License. See <https://github.com/winccoa-tools-pack/.github/blob/main/LICENSE>.
 
 ## Disclaimer
 
 WinCC OA and Siemens are trademarks of Siemens AG. This is a community project and is not affiliated with Siemens AG.
+
+---
+
+## Quick Links
+
+• [📦 VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=mPokornyETM.wincc-oa-tools-pack)
+
+---
+
+<center>Made with ❤️ for and by the WinCC OA community</center>
