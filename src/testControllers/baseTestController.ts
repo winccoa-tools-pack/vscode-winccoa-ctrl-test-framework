@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { ParsedTestResult } from '../results';
 
 /**
  * Base class for WinCC OA test controllers.
@@ -7,6 +8,9 @@ import * as vscode from 'vscode';
 export abstract class BaseTestController implements vscode.Disposable {
     public readonly testController: vscode.TestController;
     protected readonly disposables: vscode.Disposable[] = [];
+    
+    // Cache of last known results for test items
+    protected itemResults: Map<string, ParsedTestResult[]> = new Map();
 
     constructor(id: string, label: string) {
         this.testController = vscode.tests.createTestController(id, label);
@@ -126,6 +130,78 @@ export abstract class BaseTestController implements vscode.Disposable {
      */
     refresh(): void {
         void this.discoverTests();
+    }
+
+    /**
+     * Update test results from parsed result files.
+     * Subclasses should override mapResultToTestItemId to provide item mapping.
+     */
+    updateResults(results: ParsedTestResult[]): void {
+        this.itemResults.clear();
+
+        // Group results by test item ID
+        for (const result of results) {
+            const itemId = this.mapResultToTestItemId(result);
+            if (itemId) {
+                const existing = this.itemResults.get(itemId) ?? [];
+                existing.push(result);
+                this.itemResults.set(itemId, existing);
+            }
+        }
+
+        // Update test item tags/descriptions based on results
+        this.applyResultsToItems();
+    }
+
+    /**
+     * Map a parsed result to this controller's test item ID.
+     * Override in subclasses to provide specific mapping logic.
+     */
+    protected mapResultToTestItemId(_result: ParsedTestResult): string | null {
+        // Default: no mapping - subclasses should override
+        return null;
+    }
+
+    /**
+     * Apply cached results to test items (update descriptions, tags).
+     */
+    protected applyResultsToItems(): void {
+        const applyToItem = (item: vscode.TestItem): void => {
+            const results = this.itemResults.get(item.id);
+            if (results && results.length > 0) {
+                // Use the most recent result
+                const sorted = [...results].sort((a, b) => b.timestamp - a.timestamp);
+                const latest = sorted[0];
+
+                // Update description with result summary
+                const statusEmoji = latest.status === 'passed' ? '✓' 
+                    : latest.status === 'failed' ? '✗'
+                    : latest.status === 'crashed' ? '!'
+                    : '?';
+                
+                const existingDesc = item.description ?? '';
+                const resultSummary = `${statusEmoji} ${latest.passedTests}/${latest.totalTests}`;
+                
+                // Append result summary to description
+                if (existingDesc && !existingDesc.includes(statusEmoji)) {
+                    item.description = `${existingDesc} [${resultSummary}]`;
+                } else if (!existingDesc) {
+                    item.description = `[${resultSummary}]`;
+                }
+            }
+
+            // Recurse into children
+            item.children.forEach(applyToItem);
+        };
+
+        this.testController.items.forEach(applyToItem);
+    }
+
+    /**
+     * Clear all cached results.
+     */
+    clearResults(): void {
+        this.itemResults.clear();
     }
 
     dispose(): void {

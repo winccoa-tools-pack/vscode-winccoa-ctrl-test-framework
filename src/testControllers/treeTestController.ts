@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
 import { BaseTestController } from './baseTestController';
+import { ParsedTestResult } from '../results';
 import {
     findTestRunsFiles,
     getOaTestRunDefinitionById,
+    getAllCachedTestRunDefinitions,
     readOaTestRunDefinitions,
 } from '../extension';
 
@@ -11,7 +13,8 @@ export const TREE_CONTROLLER_LABEL = 'WinCC OA TestRuns (Tree)';
 
 /**
  * Tree test controller - displays TEST_RUN_IDs in a hierarchical tree structure.
- * Shows parent-child relationships between test runs and their nested TEST_RUNS/TEST_SUITE.
+ * Shows parent-child relationships between test runs based on TEST_RUNS arrays.
+ * No file level - shows the tree directly from the config.
  */
 export class TreeTestController extends BaseTestController {
     constructor() {
@@ -26,109 +29,126 @@ export class TreeTestController extends BaseTestController {
             return;
         }
 
-        // Create root item for the file
-        const rel = vscode.workspace.asRelativePath(testRunsFileUri, false);
-        const fileItemId = `tree-file:${testRunsFileUri.toString()}`;
-        const fileItem = this.testController.createTestItem(fileItemId, `$(file) ${rel}`);
-        fileItem.canResolveChildren = true;
-        this.testController.items.add(fileItem);
+        await readOaTestRunDefinitions(testRunsFileUri);
+        const allDefinitions = getAllCachedTestRunDefinitions();
+        const allIds = Object.keys(allDefinitions);
 
-        const allTestRunIds = await readOaTestRunDefinitions(testRunsFileUri);
+        if (allIds.length === 0) {
+            return;
+        }
 
-        for (const id of allTestRunIds) {
-            const testRun = getOaTestRunDefinitionById(id);
-            if (!testRun) {
-                continue;
+        // Find top-level test runs (those not referenced as children by any other test run)
+        const referencedAsChild = new Set<string>();
+        for (const def of Object.values(allDefinitions)) {
+            if (def.childTestRunIds) {
+                for (const childId of def.childTestRunIds) {
+                    referencedAsChild.add(childId);
+                }
             }
+        }
 
-            const itemId = `tree:${testRunsFileUri.toString()}:${id}`;
-            const hasChildren = (testRun.childTestRunIds?.length ?? 0) > 0;
-            const hasTestSuite = !!testRun.testSuite;
-            const icon = hasChildren ? 'list-tree' : hasTestSuite ? 'beaker' : 'symbol-method';
+        const topLevelIds = allIds.filter((id) => !referencedAsChild.has(id));
 
-            const child = this.testController.createTestItem(itemId, `$(${icon}) ${id}`);
+        // Build tree from top-level items
+        for (const id of topLevelIds) {
+            this.addTestRunItem(null, id, new Set());
+        }
+    }
 
-            // Build description
-            let description = '';
+    private addTestRunItem(
+        parent: vscode.TestItem | null,
+        testRunId: string,
+        visited: Set<string>,
+    ): void {
+        // Prevent infinite recursion from cycles
+        if (visited.has(testRunId)) {
+            return;
+        }
+        visited.add(testRunId);
+
+        const testRun = getOaTestRunDefinitionById(testRunId);
+        const hasChildren = (testRun?.childTestRunIds?.length ?? 0) > 0;
+        const hasTestSuite = !!testRun?.testSuite;
+
+        // Determine icon
+        let icon = 'symbol-method';
+        if (hasChildren) {
+            icon = 'list-tree';
+        } else if (hasTestSuite) {
+            icon = 'beaker';
+        }
+
+        const itemId = `tree:${testRunId}`;
+        const item = this.testController.createTestItem(itemId, `$(${icon}) ${testRunId}`);
+
+        // Build description from name and description
+        if (testRun) {
+            const parts: string[] = [];
             if (testRun.name) {
-                description += `(${testRun.name})`;
+                parts.push(testRun.name);
             }
             if (testRun.description) {
-                if (description.length > 0) {
-                    description += ' ';
-                }
-                description += testRun.description;
+                parts.push(testRun.description);
             }
-            child.description = description.length > 0 ? description : undefined;
+            item.description = parts.length > 0 ? parts.join(' - ') : undefined;
+        }
 
-            fileItem.children.add(child);
+        // Add to parent or root
+        if (parent) {
+            parent.children.add(item);
+        } else {
+            this.testController.items.add(item);
+        }
 
-            // Add child test runs
-            if (testRun.childTestRunIds && testRun.childTestRunIds.length > 0) {
-                child.canResolveChildren = true;
-                for (const trChild of testRun.childTestRunIds) {
-                    const itemIdTrChild = itemId + `:child:${trChild}`;
-                    const testRunChildItem = this.testController.createTestItem(
-                        itemIdTrChild,
-                        `$(symbol-method) ${trChild}`,
-                    );
-                    child.children.add(testRunChildItem);
-                }
+        // Recursively add child test runs
+        if (testRun?.childTestRunIds && testRun.childTestRunIds.length > 0) {
+            item.canResolveChildren = true;
+            for (const childId of testRun.childTestRunIds) {
+                this.addTestRunItem(item, childId, new Set(visited));
             }
+        }
 
-            // Add test suite
-            if (testRun.testSuite) {
-                child.canResolveChildren = true;
-                const tsIdentifier = testRun.testSuite.id + '/' + testRun.testSuite.configRelPath;
-                const itemIdTsChild = itemId + `:suite:${tsIdentifier}`;
-                const testSuiteItem = this.testController.createTestItem(
-                    itemIdTsChild,
-                    `$(beaker) ${tsIdentifier}`,
-                );
-
-                let suiteDesc = '';
-                if (testRun.testSuite.name) {
-                    suiteDesc += `(${testRun.testSuite.name})`;
-                }
-                if (testRun.testSuite.description) {
-                    if (suiteDesc.length > 0) {
-                        suiteDesc += ' ';
-                    }
-                    suiteDesc += testRun.testSuite.description;
-                }
-                testSuiteItem.description = suiteDesc.length > 0 ? suiteDesc : undefined;
-
-                child.children.add(testSuiteItem);
-            }
+        // Add test suite info as leaf
+        if (testRun?.testSuite) {
+            item.canResolveChildren = true;
+            const suite = testRun.testSuite;
+            const suiteItemId = `tree:${testRunId}:suite:${suite.id}`;
+            const suiteItem = this.testController.createTestItem(
+                suiteItemId,
+                `$(folder) ${suite.id}`,
+            );
+            suiteItem.description = suite.configRelPath;
+            item.children.add(suiteItem);
         }
     }
 
     protected extractTestRunId(item: vscode.TestItem): string | null {
-        // Don't run the file node
-        if (item.id.startsWith('tree-file:')) {
+        // Format: tree:TEST_RUN_ID or tree:TEST_RUN_ID:suite:SUITE_ID
+        if (!item.id.startsWith('tree:')) {
             return null;
         }
 
-        // Handle tree:uri:ID format
-        if (item.id.startsWith('tree:')) {
-            // Extract the last segment (the TEST_RUN_ID)
-            // But skip :child: and :suite: items - they reference other test runs
-            if (item.id.includes(':child:') || item.id.includes(':suite:')) {
-                // Extract the child/suite ID
-                const childMatch = item.id.match(/:child:([^:]+)$/);
-                if (childMatch) {
-                    return childMatch[1];
-                }
-                return null;
-            }
-
-            // Main test run item: tree:uri:ID
-            const lastColon = item.id.lastIndexOf(':');
-            if (lastColon > 0 && lastColon < item.id.length - 1) {
-                return item.id.slice(lastColon + 1);
-            }
+        // Skip suite items - they're informational
+        if (item.id.includes(':suite:')) {
+            // Extract the parent test run ID
+            const match = item.id.match(/^tree:([^:]+):suite:/);
+            return match ? match[1] : null;
         }
 
+        // Extract the test run ID
+        const testRunId = item.id.slice('tree:'.length);
+        return testRunId || null;
+    }
+
+    protected mapResultToTestItemId(result: ParsedTestResult): string | null {
+        // Map suiteId to testRunId by finding the test run that references this suite
+        const allDefinitions = getAllCachedTestRunDefinitions();
+        for (const [testRunId, def] of Object.entries(allDefinitions)) {
+            if (def.testSuite?.id === result.suiteId) {
+                // Return the suite item ID for precise matching
+                return `tree:${testRunId}:suite:${result.suiteId}`;
+            }
+        }
         return null;
     }
 }

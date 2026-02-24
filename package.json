@@ -89,6 +89,17 @@
           "group": "winccoa@2"
         }
       ]
+    },
+    "configuration": {
+      "title": "WinCC OA TestFramework",
+      "properties": {
+        "winccoaCtrlTestFramework.testWorkspaceRoot": {
+          "type": "string",
+          "default": "WinCC_OA_Test",
+          "description": "Relative path to the test workspace root directory (containing testRuns.config). Expected directory name is 'WinCC_OA_Test'.",
+          "scope": "resource"
+        }
+      }
     }
   },
   "extensionDependencies": [

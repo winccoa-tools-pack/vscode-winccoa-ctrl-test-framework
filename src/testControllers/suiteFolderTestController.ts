@@ -1,10 +1,12 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { BaseTestController } from './baseTestController';
+import { ParsedTestResult } from '../results';
 import {
     findTestRunsFiles,
     getOaTestRunDefinitionById,
     getAllCachedTestRunDefinitions,
+    getTestWorkspaceRootPath,
     readOaTestRunDefinitions,
     OaTestRunDefinition,
 } from '../extension';
@@ -35,7 +37,7 @@ export class SuiteFolderTestController extends BaseTestController {
         this.testController.items.replace([]);
         this.testRunIdMap.clear();
 
-        // First, load all test run definitions
+        // First, load all test run definitions and get the root path
         const testRunsFileUri = await findTestRunsFiles();
         if (!testRunsFileUri) {
             return;
@@ -43,9 +45,21 @@ export class SuiteFolderTestController extends BaseTestController {
 
         await readOaTestRunDefinitions(testRunsFileUri);
 
-        // Find all testSuite*.config files in the workspace
+        // Get the test workspace root path (directory containing testRuns.config)
+        const rootPath = getTestWorkspaceRootPath();
+        if (!rootPath) {
+            return;
+        }
+
+        // Find all testSuite*.config files ONLY within the TestSuites subdirectory
+        const testSuitesPath = path.join(rootPath, 'TestSuites');
+        const testSuitesUri = vscode.Uri.file(testSuitesPath);
         const exclude = '**/{node_modules,.git,out,dist}/**';
-        const suiteConfigs = await vscode.workspace.findFiles('**/testSuite*.config', exclude, 500);
+        const suiteConfigs = await vscode.workspace.findFiles(
+            new vscode.RelativePattern(testSuitesUri, '**/testSuite*.config'),
+            exclude,
+            500,
+        );
 
         if (suiteConfigs.length === 0) {
             return;
@@ -257,5 +271,31 @@ export class SuiteFolderTestController extends BaseTestController {
 
     protected extractTestRunId(item: vscode.TestItem): string | null {
         return this.testRunIdMap.get(item.id) ?? null;
+    }
+
+    protected mapResultToTestItemId(result: ParsedTestResult): string | null {
+        // Find test item by suiteId - look for folder items matching the suite ID
+        // The suiteId typically matches the folder name (e.g., "suite_Template")
+        // Scan all items recursively to find a match
+        let foundId: string | null = null;
+
+        const findMatchingItem = (items: vscode.TestItemCollection): void => {
+            items.forEach((item) => {
+                // Check folder items - format is suite-folder:{path}
+                if (item.id.startsWith('suite-folder:')) {
+                    const folderPath = item.id.slice('suite-folder:'.length);
+                    const folderName = path.basename(folderPath);
+                    if (folderName.toLowerCase() === result.suiteId.toLowerCase()) {
+                        foundId = item.id;
+                        return;
+                    }
+                }
+                // Recurse into children
+                findMatchingItem(item.children);
+            });
+        };
+
+        findMatchingItem(this.testController.items);
+        return foundId;
     }
 }

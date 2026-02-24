@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
 import { BaseTestController } from './baseTestController';
+import { ParsedTestResult } from '../results';
 import {
     findTestRunsFiles,
     getOaTestRunDefinitionById,
+    getAllCachedTestRunDefinitions,
     readOaTestRunDefinitions,
 } from '../extension';
 
@@ -66,5 +68,16 @@ export class FlatTestController extends BaseTestController {
             return null;
         }
         return item.id.slice('flat:'.length);
+    }
+
+    protected mapResultToTestItemId(result: ParsedTestResult): string | null {
+        // Map suiteId to testRunId by finding the test run that references this suite
+        const allDefinitions = getAllCachedTestRunDefinitions();
+        for (const [testRunId, def] of Object.entries(allDefinitions)) {
+            if (def.testSuite?.id === result.suiteId) {
+                return `flat:${testRunId}`;
+            }
+        }
+        return null;
     }
 }

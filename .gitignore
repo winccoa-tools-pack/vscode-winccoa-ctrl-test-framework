@@ -48,3 +48,4 @@ DevEnv.code-workspace
 # Optional extras
 *.tgz
 .env
+exampleSruct/
