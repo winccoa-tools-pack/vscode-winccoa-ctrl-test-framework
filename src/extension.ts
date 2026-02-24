@@ -5,14 +5,21 @@ import * as path from 'path';
 import { ExtensionOutputChannel } from './extensionOutput';
 import { EXTENSION_CONFIG_SECTION, EXTENSION_ID, EXTENSION_NAME } from './const';
 import { parseOaJson } from './testframework/oaJson';
-import { disposeCtrlTfTestController, registerCtrlTfTestController } from './ctrlTfTestController';
 import { cleanupCoreExtensionIntegration, setupCoreExtensionIntegration } from './otherExtensions';
 import { getRunnableProjects, ProjEnvProject, ProjEnvProjectFileSysStruct } from '@winccoa-tools-pack/npm-winccoa-core';
 import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/components/implementations/CtrlComponent';
+import { FlatTestController } from './testControllers/flatTestController';
+import { TreeTestController } from './testControllers/treeTestController';
+import { SuiteFolderTestController } from './testControllers/suiteFolderTestController';
 
 // Selected TestRunner project state
 let selectedTestRunnerProject: ProjEnvProject | null = null;
 let testRunnerProjectStatusBarItem: vscode.StatusBarItem | null = null;
+
+// Multiple test controllers
+let flatTestController: FlatTestController | null = null;
+let treeTestController: TreeTestController | null = null;
+let suiteFolderTestController: SuiteFolderTestController | null = null;
 
 export async function activate(context: vscode.ExtensionContext) {
     // Initialize output channel
@@ -23,8 +30,18 @@ export async function activate(context: vscode.ExtensionContext) {
     ExtensionOutputChannel.info('Extension', `Extension Path: ${context.extensionPath}`);
     ExtensionOutputChannel.debug('Extension', `VS Code Version: ${vscode.version}`);
 
-    // Register an (initially empty) Test Explorer controller.
-    registerCtrlTfTestController(context);
+    // Register multiple Test Explorer controllers for different views
+    flatTestController = new FlatTestController();
+    context.subscriptions.push(flatTestController);
+
+    treeTestController = new TreeTestController();
+    context.subscriptions.push(treeTestController);
+
+    suiteFolderTestController = new SuiteFolderTestController();
+    context.subscriptions.push(suiteFolderTestController);
+
+    // Discover tests on all controllers initially
+    void discoverAllTests();
 
     // Setup Core extension integration if in automatic mode
     await setupCoreExtensionIntegration(context);
@@ -140,6 +157,19 @@ export async function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(startTestSuiteDisposable);
 }
 
+async function discoverAllTests(): Promise<void> {
+    try {
+        await Promise.all([
+            flatTestController?.discoverTests(),
+            treeTestController?.discoverTests(),
+            suiteFolderTestController?.discoverTests(),
+        ]);
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        ExtensionOutputChannel.error('Discovery', `Failed to discover tests: ${message}`);
+    }
+}
+
 async function resolveTestSuiteFileUriFromArg(arg1?: unknown): Promise<vscode.Uri | null> {
     if (arg1 instanceof vscode.Uri) {
         try {
@@ -246,7 +276,18 @@ function normalizeForCompare(p: string): string {
 export function deactivate() {
     ExtensionOutputChannel.info('Extension', `WinCC OA ${EXTENSION_NAME} Extension deactivated`);
     cleanupCoreExtensionIntegration();
-    disposeCtrlTfTestController();
+    
+    // Dispose test controllers
+    flatTestController?.dispose();
+    flatTestController = null;
+    treeTestController?.dispose();
+    treeTestController = null;
+    suiteFolderTestController?.dispose();
+    suiteFolderTestController = null;
+    
+    // Clear cached test run data
+    clearTestRunCache();
+    
     if (testRunnerProjectStatusBarItem) {
         testRunnerProjectStatusBarItem.dispose();
         testRunnerProjectStatusBarItem = null;
@@ -256,7 +297,9 @@ export function deactivate() {
 
 // ---------- TestRunner Project Selection ----------
 
-async function selectTestRunnerProject(): Promise<ProjEnvProject | null> {
+type SelectProjectResult = ProjEnvProject | null | 'cancelled';
+
+async function selectTestRunnerProject(): Promise<SelectProjectResult> {
     try {
         const runnable = await getRunnableProjects();
 
@@ -293,7 +336,8 @@ async function selectTestRunnerProject(): Promise<ProjEnvProject | null> {
         });
 
         if (!picked) {
-            return selectedTestRunnerProject;
+            // User cancelled the picker - return 'cancelled' to distinguish from "no projects found"
+            return 'cancelled';
         }
 
         selectedTestRunnerProject = picked.project;
@@ -348,13 +392,16 @@ async function startTestRunner(testRunId: string | null): Promise<void> {
     // Ensure a project is selected
     let project = selectedTestRunnerProject;
     if (!project) {
-        project = await selectTestRunnerProject();
-        if (!project) {
-            vscode.window.showWarningMessage(
-                'No TestRunner project selected. Please select a WinCC OA project first.',
-            );
+        const result = await selectTestRunnerProject();
+        if (result === 'cancelled') {
+            // User cancelled the picker - silently return
             return;
         }
+        if (!result) {
+            // No projects found - warning already shown by selectTestRunnerProject
+            return;
+        }
+        project = result;
     }
 
     const version = project.getVersion();
@@ -530,12 +577,23 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
 
     if (uris.length > 1) {
         vscode.window.showWarningMessage(
-            "Multiple 'testRuns.config' or 'testRuns.json' files found in the workspace.",
+            `Multiple 'testRuns.config' or 'testRuns.json' files found in the workspace:\n${uris.map(u => '- ' + vscode.workspace.asRelativePath(u, false)).join('\n')}\nPlease ensure only one testRuns file is present.`,
         );
         return null;
     }
 
-    return uris[0];
+    const foundUri = uris[0];
+    
+    // Cache the root path (directory containing testRuns.config)
+    cachedTestRunsFileUri = foundUri;
+    cachedTestWorkspaceRootPath = path.dirname(foundUri.fsPath);
+    
+    ExtensionOutputChannel.debug(
+        'Discovery',
+        `Test workspace root path: ${cachedTestWorkspaceRootPath}`,
+    );
+
+    return foundUri;
 }
 
 /*
@@ -618,12 +676,43 @@ class OaTestSuiteDefinition  {
 
 
 let cachedTestRunDefinitions: Record<string, OaTestRunDefinition> | null = null;
+let cachedTestWorkspaceRootPath: string | null = null;
+let cachedTestRunsFileUri: vscode.Uri | null = null;
 
 export function getOaTestRunDefinitionById(id: string): OaTestRunDefinition | null {
     if (cachedTestRunDefinitions && id in cachedTestRunDefinitions) {
         return cachedTestRunDefinitions[id];
     }
     return null;
+}
+
+export function getAllCachedTestRunDefinitions(): Record<string, OaTestRunDefinition> {
+    return cachedTestRunDefinitions ?? {};
+}
+
+/**
+ * Get the root path of the test workspace (directory containing testRuns.config).
+ * Returns null if no testRuns.config has been discovered yet.
+ */
+export function getTestWorkspaceRootPath(): string | null {
+    return cachedTestWorkspaceRootPath;
+}
+
+/**
+ * Get the URI of the testRuns.config file.
+ * Returns null if not yet discovered.
+ */
+export function getTestRunsFileUri(): vscode.Uri | null {
+    return cachedTestRunsFileUri;
+}
+
+/**
+ * Clear all cached test run data (useful for refresh/reload).
+ */
+export function clearTestRunCache(): void {
+    cachedTestRunDefinitions = null;
+    cachedTestWorkspaceRootPath = null;
+    cachedTestRunsFileUri = null;
 }
 
 export class OaTestRunDefinition {
