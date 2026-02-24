@@ -50,7 +50,7 @@
       },
       {
         "command": "winccoa.ctrlTestFramework.selectTestRunnerProject",
-        "title": "Select TestRunner Project",
+        "title": "$(beaker) Select TestRunner Project",
         "category": "WinCC OA TestFramework"
       },
       {

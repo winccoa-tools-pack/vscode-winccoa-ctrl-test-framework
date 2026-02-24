@@ -7,6 +7,12 @@ import { EXTENSION_CONFIG_SECTION, EXTENSION_ID, EXTENSION_NAME } from './const'
 import { parseOaJson } from './testframework/oaJson';
 import { disposeCtrlTfTestController, registerCtrlTfTestController } from './ctrlTfTestController';
 import { cleanupCoreExtensionIntegration, setupCoreExtensionIntegration } from './otherExtensions';
+import { getRunnableProjects, ProjEnvProject, ProjEnvProjectFileSysStruct } from '@winccoa-tools-pack/npm-winccoa-core';
+import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/components/implementations/CtrlComponent';
+
+// Selected TestRunner project state
+let selectedTestRunnerProject: ProjEnvProject | null = null;
+let testRunnerProjectStatusBarItem: vscode.StatusBarItem | null = null;
 
 export async function activate(context: vscode.ExtensionContext) {
     // Initialize output channel
@@ -67,12 +73,20 @@ export async function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(startTestRunnerDisposable);
 
+    // Initialize status bar item for selected TestRunner project
+    testRunnerProjectStatusBarItem = vscode.window.createStatusBarItem(
+        vscode.StatusBarAlignment.Left,
+        100,
+    );
+    testRunnerProjectStatusBarItem.command = 'winccoa.ctrlTestFramework.selectTestRunnerProject';
+    testRunnerProjectStatusBarItem.tooltip = 'Click to select WinCC OA TestRunner project';
+    updateTestRunnerProjectStatusBar();
+    context.subscriptions.push(testRunnerProjectStatusBarItem);
+
     const selectTestRunnerProjectDisposable = vscode.commands.registerCommand(
         'winccoa.ctrlTestFramework.selectTestRunnerProject',
         async () => {
-            vscode.window.showInformationMessage(
-                'Placeholder: Select TestRunner Project is not implemented yet.',
-            );
+            await selectTestRunnerProject();
         },
     );
     context.subscriptions.push(selectTestRunnerProjectDisposable);
@@ -233,10 +247,97 @@ export function deactivate() {
     ExtensionOutputChannel.info('Extension', `WinCC OA ${EXTENSION_NAME} Extension deactivated`);
     cleanupCoreExtensionIntegration();
     disposeCtrlTfTestController();
+    if (testRunnerProjectStatusBarItem) {
+        testRunnerProjectStatusBarItem.dispose();
+        testRunnerProjectStatusBarItem = null;
+    }
+    selectedTestRunnerProject = null;
+}
+
+// ---------- TestRunner Project Selection ----------
+
+async function selectTestRunnerProject(): Promise<ProjEnvProject | null> {
+    try {
+        const runnable = await getRunnableProjects();
+
+        if (runnable.length === 0) {
+            vscode.window.showWarningMessage(
+                'No runnable WinCC OA projects found. Please register a project first.',
+            );
+            return null;
+        }
+
+        // Sort projects: prefer TfCustomized/QgTfCustomized variants first
+        const sorted = [...runnable].sort((a, b) => {
+            const aName = a.getName().toLowerCase();
+            const bName = b.getName().toLowerCase();
+            const aIsTf = aName.includes('tfcustomized') || aName.includes('qgtfcustomized');
+            const bIsTf = bName.includes('tfcustomized') || bName.includes('qgtfcustomized');
+            if (aIsTf && !bIsTf) return -1;
+            if (!aIsTf && bIsTf) return 1;
+            return aName.localeCompare(bName);
+        });
+
+        const items = sorted.map((proj) => ({
+            label: `$(folder) ${proj.getName()}`,
+            description: proj.getVersion() ? `WinCC OA ${proj.getVersion()}` : undefined,
+            detail: proj.getDir(),
+            project: proj,
+        }));
+
+        const picked = await vscode.window.showQuickPick(items, {
+            title: 'Select WinCC OA TestRunner Project',
+            placeHolder: 'Pick the project to run TestFramework (testRunner.ctl)',
+            matchOnDescription: true,
+            matchOnDetail: true,
+        });
+
+        if (!picked) {
+            return selectedTestRunnerProject;
+        }
+
+        selectedTestRunnerProject = picked.project;
+        updateTestRunnerProjectStatusBar();
+
+        ExtensionOutputChannel.info(
+            'TestRunner',
+            `Selected TestRunner project: ${picked.project.getName()} (${picked.project.getVersion() ?? 'unknown version'})`,
+        );
+
+        return selectedTestRunnerProject;
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        ExtensionOutputChannel.error('TestRunner', `Failed to get runnable projects: ${message}`);
+        vscode.window.showErrorMessage(`Failed to list WinCC OA projects: ${message}`);
+        return null;
+    }
+}
+
+function updateTestRunnerProjectStatusBar(): void {
+    if (!testRunnerProjectStatusBarItem) {
+        return;
+    }
+
+    if (selectedTestRunnerProject) {
+        const name = selectedTestRunnerProject.getName();
+        const version = selectedTestRunnerProject.getVersion();
+        testRunnerProjectStatusBarItem.text = `$(beaker) ${name}`;
+        testRunnerProjectStatusBarItem.tooltip = version
+            ? `TestRunner Project: ${name} (WinCC OA ${version})\nClick to change`
+            : `TestRunner Project: ${name}\nClick to change`;
+    } else {
+        testRunnerProjectStatusBarItem.text = '$(beaker) Select TestRunner Project';
+        testRunnerProjectStatusBarItem.tooltip = 'Click to select WinCC OA TestRunner project';
+    }
+
+    testRunnerProjectStatusBarItem.show();
+}
+
+export function getSelectedTestRunnerProject(): ProjEnvProject | null {
+    return selectedTestRunnerProject;
 }
 
 async function startTestRunner(testRunId: string | null): Promise<void> {
-    // Placeholder implementation (will be replaced with Script Actions execution)
     if (!testRunId) {
         vscode.window.showWarningMessage(
             'No TEST_RUN_ID found. Select an ID (e.g. "AT_MANDATORY_PR") in testRuns.config and try again.',
@@ -244,8 +345,105 @@ async function startTestRunner(testRunId: string | null): Promise<void> {
         return;
     }
 
-    vscode.window.showInformationMessage(
-        `Placeholder: would start WinCC OA TestRunner for TEST_RUN_ID='${testRunId}'.`,
+    // Ensure a project is selected
+    let project = selectedTestRunnerProject;
+    if (!project) {
+        project = await selectTestRunnerProject();
+        if (!project) {
+            vscode.window.showWarningMessage(
+                'No TestRunner project selected. Please select a WinCC OA project first.',
+            );
+            return;
+        }
+    }
+
+    const version = project.getVersion();
+    if (!version) {
+        vscode.window.showErrorMessage(
+            `Cannot determine WinCC OA version for project "${project.getName()}".`,
+        );
+        return;
+    }
+
+    const configPath = project.getConfigPath();
+    const logPath = path.join(project.getDir(ProjEnvProjectFileSysStruct.LOG_REL_PATH), 'PVSS_II.log');
+
+    ExtensionOutputChannel.info(
+        'TestRunner',
+        `Starting testRunner.ctl for TEST_RUN_ID='${testRunId}' with project '${project.getName()}' (WinCC OA ${version})`,
+    );
+    ExtensionOutputChannel.debug('TestRunner', `Config path: ${configPath}`);
+    ExtensionOutputChannel.debug('TestRunner', `Log path: ${logPath}`);
+
+    // Show progress notification
+    await vscode.window.withProgress(
+        {
+            location: vscode.ProgressLocation.Notification,
+            title: `Running TestRunner: ${testRunId}`,
+            cancellable: false,
+        },
+        async (progress) => {
+            progress.report({ message: 'Starting CTRL manager...' });
+
+            try {
+                const ctrlComponent = new CtrlComponent();
+                ctrlComponent.setVersion(version);
+
+                // Log output callback
+                
+
+                // Start testRunner.ctl with the test run ID
+                // Args: scriptName, [testRunId, '-n', '-config', configPath]
+                const exitCode = await ctrlComponent.start(
+                    ['testRunner.ctl',
+                    testRunId, '-n', '-config', configPath]
+                );
+
+                if (exitCode === 0) {
+                    ExtensionOutputChannel.info(
+                        'TestRunner',
+                        `TestRunner completed successfully for TEST_RUN_ID='${testRunId}'`,
+                    );
+                    vscode.window.showInformationMessage(
+                        `TestRunner completed successfully for '${testRunId}'.`,
+                    );
+                } else {
+                    ExtensionOutputChannel.error(
+                        'TestRunner',
+                        `TestRunner failed for TEST_RUN_ID='${testRunId}' with exit code ${exitCode}`,
+                    );
+                    const openLog = 'Open Log';
+                    const result = await vscode.window.showErrorMessage(
+                        `TestRunner failed for '${testRunId}' (exit code: ${exitCode}).`,
+                        openLog,
+                    );
+                    if (result === openLog) {
+                        const logUri = vscode.Uri.file(logPath);
+                        await vscode.window.showTextDocument(logUri);
+                    }
+                }
+            } catch (err) {
+                const message = err instanceof Error ? err.message : String(err);
+                ExtensionOutputChannel.error(
+                    'TestRunner',
+                    `Failed to start testRunner.ctl: ${message}`,
+                    err instanceof Error ? err : undefined,
+                );
+                const openLog = 'Open Log';
+                const result = await vscode.window.showErrorMessage(
+                    `Failed to start TestRunner: ${message}`,
+                    openLog,
+                );
+                if (result === openLog) {
+                    const logUri = vscode.Uri.file(logPath);
+                    try {
+                        await vscode.window.showTextDocument(logUri);
+                    } catch {
+                        vscode.window.showWarningMessage(`Log file not found: ${logPath}`);
+                    }
+                }
+            }
+        },
     );
 }
 
