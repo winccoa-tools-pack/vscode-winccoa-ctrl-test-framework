@@ -186,7 +186,7 @@
         "winccoaImage": "mpokornyetm/winccoa-tools-pack-npm-winccoa-core:npm-winccoa-core"
     },
     "lint-staged": {
-        "*.{ts,js,json}": "prettier --write",
+        "*.ts": "npm run format",
         "*.md": "markdownlint --fix"
     },
     "dependencies": {
