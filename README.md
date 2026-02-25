@@ -1,10 +1,73 @@
-# WinCC OA VS Code Extension Template
+# WinCC OA CTRL Test Framework
 
-Template repository for building **VS Code extensions for WinCC OA**, with a GitFlow-style branching model and a CI → prerelease → release pipeline.
+<div align="center">
 
-## Quick start
+![Version](https://img.shields.io/github/v/release/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework?label=version)
+![License](https://img.shields.io/github/license/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework)
+![VS Code](https://img.shields.io/badge/VS%20Code-1.109.2-007ACC.svg)
+[![Coverage](https://codecov.io/gh/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/graph/badge.svg)](https://codecov.io/gh/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework)
+[![Quality gate](https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/actions/workflows/ci-cd.yml)
+[![Released](https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/actions/workflows/release.yml/badge.svg)](https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/actions/workflows/release.yml)
 
-Create a new repository from this template, then:
+</div>
+
+VS Code extension for running and managing **WinCC OA CTRL TestFramework** tests directly from the editor.
+
+## Features
+
+### Test Explorer Integration
+
+Three different views to explore and run your tests:
+
+- **Flat View** — Simple list of all TEST_RUN_IDs for quick access
+- **Tree View** — Hierarchical view showing parent-child relationships between test runs
+- **Suite Folder View** — Physical folder structure based on `testSuite*.config` locations
+
+### Run Tests From Anywhere
+
+- **Test Explorer** — Click the play button on any test item
+- **Context Menu** — Right-click on `testRuns.config`, `testSuite*.config`, or test suite folders
+- **Command Palette** — `Ctrl+Shift+P` → "WinCC OA TestFramework: Start..."
+
+### Live Test Results
+
+- Automatic detection of test result JSON files in `Results/Partly/`
+- Pass/fail status icons (✓/✗) displayed on test items
+- Statistics: passed, failed, crashed counts
+
+### Project Selection
+
+- Quick pick UI to select the WinCC OA project for running tests
+- Status bar indicator showing the currently selected project
+- Supports all runnable WinCC OA projects
+
+## Quick Start
+
+1. Open a workspace containing `testRuns.config` in a `WinCC_OA_Test` directory
+2. Select a TestRunner project: `Ctrl+Shift+P` → "Select TestRunner Project"
+3. Run tests from the Test Explorer sidebar or via context menu
+
+## Commands
+
+| Command                                             | Description                                      |
+| --------------------------------------------------- | ------------------------------------------------ |
+| `WinCC OA TestFramework: Start TestRunner`          | Run a test by TEST_RUN_ID (from testRuns.config) |
+| `WinCC OA TestFramework: Select TestRunner Project` | Choose the WinCC OA project for test execution   |
+| `WinCC OA TestFramework: Start Test Suite`          | Run tests from a testSuite.config file or folder |
+
+## Settings
+
+| Setting                                       | Default         | Description                                                                     |
+| --------------------------------------------- | --------------- | ------------------------------------------------------------------------------- |
+| `winccoaCtrlTestFramework.testWorkspaceRoot`  | `WinCC_OA_Test` | Relative path to the test workspace root directory containing `testRuns.config` |
+
+## Extension Dependencies
+
+This extension requires:
+
+- [WinCC OA Project Admin](https://marketplace.visualstudio.com/items?itemName=RichardJanisch.winccoa-project-admin) (`RichardJanisch.winccoa-project-admin`)
+
+## Development
 
 ```bash
 npm install
@@ -14,120 +77,50 @@ npm run test:unit
 
 Run locally in VS Code:
 
-- Press **F5** to open an **Extension Development Host**.
+- Press **F5** to open an **Extension Development Host**
 
-## Customize the template
+### Development Scripts
 
-Update placeholders in `package.json`:
+| Script                     | Description              |
+| -------------------------- | ------------------------ |
+| `npm run compile`          | Build the extension      |
+| `npm run watch`            | Build in watch mode      |
+| `npm run lint`             | Run ESLint               |
+| `npm run format`           | Format code with Prettier|
+| `npm run test`             | Run all tests            |
+| `npm run test:unit`        | Run unit tests only      |
+| `npm run test:integration` | Run integration tests    |
+| `npm run test:coverage`    | Run tests with coverage  |
 
-- `name`, `displayName`, `description`
-- `publisher` (VS Code Marketplace publisher ID)
-- `icon` (e.g. `resources/vscode-<your-repository>-icon.png`)
-- `repository.url`, `bugs.url`, `homepage`
-- `activationEvents` and `contributes.commands[].command`
-
-Example:
-
-```bash
-npm pkg set name='vscode-my-extension'
-npm pkg set displayName='WinCC OA — My Extension'
-npm pkg set publisher='my-publisher'
-```
-
-## Development scripts
-
-These scripts exist in this template:
-
-- Build: `npm run compile`
-- Watch: `npm run watch`
-- Lint: `npm run lint` and `npm run lint:md`
-- Format check: `npm run format:check`
-- Unit tests: `npm run test:unit`
-- Integration tests (WinCC OA container): `npm run ci:integration`
-
-## Branching model (GitFlow)
+## Branching Model (GitFlow)
 
 - `develop` is the default branch (day-to-day work)
 - `main` is the stable branch (releases)
 - `feature/*` / `bugfix/*` target `develop`
 - `release/vX.Y.Z` and `hotfix/vX.Y.Z` target `main`
 
-Automation overview:
+More details: [docs/automation/GITFLOW_WORKFLOW.md](docs/automation/GITFLOW_WORKFLOW.md)
 
-- PR validation: `.github/workflows/gitflow-validation.yml`
-- Upmerge `main` → `develop` via PR: `.github/workflows/gitflow.yml`
-- Create release/hotfix branches + PR: `.github/workflows/create-release-branch.yml`
-  - Important: this workflow does **not** update `CHANGELOG.md`.
+## Contributing
 
-More details:
-
-- `docs/automation/GITFLOW_WORKFLOW.md`
-
-## CI + Integration tests
-
-- CI pipeline: `.github/workflows/ci-cd.yml`
-- WinCC OA integration tests: `.github/workflows/integration-winccoa.yml`
-
-More details:
-
-- `docs/automation/CI-INTEGRATION.md`
-
-## Pre-release + release pipeline
-
-This template uses a **tested-artifact flow**:
-
-1. A prerelease workflow builds/tests and uploads a VSIX to a GitHub **pre-release**.
-2. The stable release workflow requires that prerelease artifact and republishes that tested VSIX.
-
-Workflows:
-
-- `.github/workflows/pre-release.yml` (alpha prerelease on PRs to `main`)
-- `.github/workflows/release.yml` + `.github/workflows/release-reusable.yml` (stable release from `main`)
-
-Marketplace publishing:
-
-- Optional secret: `VSCE_PAT` (if set, the release workflow publishes to the VS Code Marketplace).
-
-## First-time setup checklist
-
-- Update placeholders in `package.json` (name, publisher, repo URLs, command IDs).
-- Decide on your default branch strategy (this template assumes `develop` is default).
-- Configure secrets (as needed):
-  - `VSCE_PAT` (optional) to publish to VS Code Marketplace during stable release.
-  - `REPO_ADMIN_TOKEN` (recommended) to let `.github/workflows/apply-settings-and-rulesets.yml` apply `.github/repository.settings.yml` and `.github/rulesets/*`.
-  - `DOCKER_USER` + `DOCKER_PASSWORD` (optional) only if your WinCC OA image is private on Docker Hub.
-- Run Actions once to verify everything:
-  - `CI/CD Pipeline`
-  - `PR Labels` (open a PR to see labels apply)
-  - `Git Flow Validation` (open a PR to see validation)
-  - `Integration Tests - WinCC OA` (optional; requires a working image)
-
-## Repo settings + rulesets automation
-
-This template can apply repository settings + rulesets from YAML:
-
-- Source of truth:
-  - `.github/repository.settings.yml`
-  - `.github/rulesets/*.yml`
-- Workflow:
-  - `.github/workflows/apply-settings-and-rulesets.yml`
-
-To apply settings/rulesets, provide an admin-capable token:
-
-- Secret: `REPO_ADMIN_TOKEN`
-  - Classic PAT: scope `repo` (and authorize SSO if required)
-  - Fine-grained PAT: repository access + **Administration: Read and write**
-
-## GitHub Project
-
-Work tracking is managed in the org-level GitHub Project:
-
-- https://github.com/orgs/winccoa-tools-pack/projects/3
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## License
 
-MIT License. See https://github.com/winccoa-tools-pack/.github/blob/main/LICENSE.
+MIT License. See [LICENSE](LICENSE).
 
 ## Disclaimer
 
 WinCC OA and Siemens are trademarks of Siemens AG. This is a community project and is not affiliated with Siemens AG.
+
+---
+
+## Quick Links
+
+- [📦 VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=mPokornyETM.wincc-oa-tools-pack)
+- [🐛 Report Issues](https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework/issues)
+- [📋 Project Board](https://github.com/orgs/winccoa-tools-pack/projects/3)
+
+---
+
+<center>Made with ❤️ for and by the WinCC OA community</center>
