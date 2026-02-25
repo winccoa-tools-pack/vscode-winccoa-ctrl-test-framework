@@ -104,7 +104,10 @@ suite('OA JSON parser - inline tests', () => {
         });
 
         test('Parses simple object', () => {
-            const result = parseOaJson('{"key": "value", "num": 123}') as Record<string, OaJsonValue>;
+            const result = parseOaJson('{"key": "value", "num": 123}') as Record<
+                string,
+                OaJsonValue
+            >;
             assert.strictEqual(result['key'], 'value');
             assert.strictEqual(result['num'], 123);
         });
