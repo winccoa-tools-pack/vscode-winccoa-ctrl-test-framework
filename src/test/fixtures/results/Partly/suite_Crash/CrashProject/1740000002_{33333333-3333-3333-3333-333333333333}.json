@@ -1,0 +1,8 @@
+{
+    "TestManager": {
+        "Id": "CTRL_0",
+        "Type": "CTRL",
+        "ExitCode": -1,
+        "StartTimestamp": "2026-02-25T12:00:00Z"
+    }
+}

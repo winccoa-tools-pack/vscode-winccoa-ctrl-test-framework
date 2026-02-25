@@ -1,2 +1,3 @@
 import './ctrlTfTestController.test.js';
-import './ctrlTfTestController.discovery.test.js';
+import './oaJsonParser.test.js';
+import './testResultParser.test.js';

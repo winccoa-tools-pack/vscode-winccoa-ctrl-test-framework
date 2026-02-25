@@ -1,0 +1,63 @@
+{
+    "Environment": {
+        "Hostname": "TEST-HOST",
+        "Version": "3.19",
+        "TestVersion": "3.19.1"
+    },
+    "Time": {
+        "Start": "2026-02-25T10:00:00Z",
+        "End": "2026-02-25T10:01:30Z"
+    },
+    "TestManager": {
+        "Id": "CTRL_0",
+        "Type": "CTRL",
+        "Num": "0",
+        "ProgName": "WCCOActrl",
+        "Duration": 90.5,
+        "ExitCode": 0,
+        "StartTimestamp": "2026-02-25T10:00:00Z",
+        "EndTimestamp": "2026-02-25T10:01:30Z"
+    },
+    "Statistic": {
+        "Passed": 5,
+        "Failed": 0,
+        "Aborted": 0
+    },
+    "TestCases": [
+        {
+            "TcId": "TEST-001",
+            "Note": "Test case 1",
+            "Method": "oaUnitAssertEqual",
+            "Result": "Pass",
+            "Duration": 0.1
+        },
+        {
+            "TcId": "TEST-002",
+            "Note": "Test case 2",
+            "Method": "oaUnitAssertTrue",
+            "Result": "Pass",
+            "Duration": 0.2
+        },
+        {
+            "TcId": "TEST-003",
+            "Note": "Test case 3",
+            "Method": "oaUnitAssertEqual",
+            "Result": "Pass",
+            "Duration": 0.15
+        },
+        {
+            "TcId": "TEST-004",
+            "Note": "Test case 4",
+            "Method": "oaUnitAssertFalse",
+            "Result": "Pass",
+            "Duration": 0.05
+        },
+        {
+            "TcId": "TEST-005",
+            "Note": "Test case 5",
+            "Method": "oaUnitAssertEqual",
+            "Result": "Pass",
+            "Duration": 0.1
+        }
+    ]
+}
