@@ -1,4 +1,3 @@
-
 /**
  * @fileoverview Global constants for the WinCC OA VS Code extension.
  *

@@ -8,7 +8,7 @@ import { ParsedTestResult } from '../results';
 export abstract class BaseTestController implements vscode.Disposable {
     public readonly testController: vscode.TestController;
     protected readonly disposables: vscode.Disposable[] = [];
-    
+
     // Cache of last known results for test items
     protected itemResults: Map<string, ParsedTestResult[]> = new Map();
 
@@ -174,14 +174,18 @@ export abstract class BaseTestController implements vscode.Disposable {
                 const latest = sorted[0];
 
                 // Update description with result summary
-                const statusEmoji = latest.status === 'passed' ? '✓' 
-                    : latest.status === 'failed' ? '✗'
-                    : latest.status === 'crashed' ? '!'
-                    : '?';
-                
+                const statusEmoji =
+                    latest.status === 'passed'
+                        ? '✓'
+                        : latest.status === 'failed'
+                        ? '✗'
+                        : latest.status === 'crashed'
+                        ? '!'
+                        : '?';
+
                 const existingDesc = item.description ?? '';
                 const resultSummary = `${statusEmoji} ${latest.passedTests}/${latest.totalTests}`;
-                
+
                 // Append result summary to description
                 if (existingDesc && !existingDesc.includes(statusEmoji)) {
                     item.description = `${existingDesc} [${resultSummary}]`;

@@ -17,7 +17,10 @@ suite('OA JSON parser', () => {
         assert.strictEqual(parsed.FILE_VERSION, '1.0');
         assert.ok(parsed.TEST_RUNS);
         assert.ok(parsed.TEST_RUNS.AT_MANDATORY_PR);
-        assert.strictEqual(parsed.TEST_RUNS.AT_TEMPLATE_SINGLE.TEST_SUITE.CONFIG, 'testSuite.config');
+        assert.strictEqual(
+            parsed.TEST_RUNS.AT_TEMPLATE_SINGLE.TEST_SUITE.CONFIG,
+            'testSuite.config',
+        );
     });
 
     test('Parses testSuite.config (hash comments + regular JSON)', () => {
@@ -30,7 +33,12 @@ suite('OA JSON parser', () => {
     });
 
     test('Parses unquoted %...% ctrl expressions into OaExpression', () => {
-        const p = fixturePath('exampleSruct', 'TestSuites', 'suite_Template', 'testProj.project.config');
+        const p = fixturePath(
+            'exampleSruct',
+            'TestSuites',
+            'suite_Template',
+            'testProj.project.config',
+        );
         const text = fs.readFileSync(p, 'utf8');
         const parsed = parseOaJson(text) as any;
 

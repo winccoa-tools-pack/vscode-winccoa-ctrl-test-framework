@@ -1,11 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { Buffer } from 'buffer';
-import {
-    TestResultFile,
-    ParsedTestResult,
-    TestCaseResult,
-} from './types';
+import { TestResultFile, ParsedTestResult, TestCaseResult } from './types';
 import { ExtensionOutputChannel } from '../extensionOutput';
 
 /**
@@ -61,9 +57,7 @@ export class TestResultParser {
             const batchSize = 50;
             for (let i = 0; i < files.length; i += batchSize) {
                 const batch = files.slice(i, i + batchSize);
-                const batchResults = await Promise.all(
-                    batch.map((uri) => this.parseFile(uri)),
-                );
+                const batchResults = await Promise.all(batch.map((uri) => this.parseFile(uri)));
                 for (const r of batchResults) {
                     if (r) {
                         results.push(r);
@@ -89,7 +83,7 @@ export class TestResultParser {
         filePath: string,
     ): { suiteId: string; projectName: string; timestamp: number; guid: string } | null {
         const normalized = filePath.replace(/\\/g, '/');
-        
+
         // Extract filename
         const fileName = path.basename(filePath, '.json');
         const fileMatch = fileName.match(/^(\d+)_\{([a-f0-9-]+)\}$/i);

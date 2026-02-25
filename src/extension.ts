@@ -6,7 +6,11 @@ import { ExtensionOutputChannel } from './extensionOutput';
 import { EXTENSION_CONFIG_SECTION, EXTENSION_ID, EXTENSION_NAME } from './const';
 import { parseOaJson } from './testframework/oaJson';
 import { cleanupCoreExtensionIntegration, setupCoreExtensionIntegration } from './otherExtensions';
-import { getRunnableProjects, ProjEnvProject, ProjEnvProjectFileSysStruct } from '@winccoa-tools-pack/npm-winccoa-core';
+import {
+    getRunnableProjects,
+    ProjEnvProject,
+    ProjEnvProjectFileSysStruct,
+} from '@winccoa-tools-pack/npm-winccoa-core';
 import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/components/implementations/CtrlComponent';
 import { FlatTestController } from './testControllers/flatTestController';
 import { TreeTestController } from './testControllers/treeTestController';
@@ -126,7 +130,10 @@ export async function activate(context: vscode.ExtensionContext) {
             const owningTestRunIds = await findOwningTestRunIdsForTestSuite(testSuiteFileUri);
             if (owningTestRunIds.length === 0) {
                 vscode.window.showWarningMessage(
-                    `No TEST_RUNS entry found for ${vscode.workspace.asRelativePath(testSuiteFileUri, false)}.`,
+                    `No TEST_RUNS entry found for ${vscode.workspace.asRelativePath(
+                        testSuiteFileUri,
+                        false,
+                    )}.`,
                 );
                 return;
             }
@@ -223,10 +230,13 @@ async function promptAndScanResults(): Promise<void> {
         if (event.type === 'added' || event.type === 'updated') {
             const result = event.result;
             if (result) {
-                const statusIcon = result.status === 'passed' ? '✓' : result.status === 'failed' ? '✗' : '!';
+                const statusIcon =
+                    result.status === 'passed' ? '✓' : result.status === 'failed' ? '✗' : '!';
                 ExtensionOutputChannel.info(
                     'Results',
-                    `${statusIcon} ${result.scriptName ?? result.projectName}: ${result.passedTests}/${result.totalTests} passed`,
+                    `${statusIcon} ${result.scriptName ?? result.projectName}: ${
+                        result.passedTests
+                    }/${result.totalTests} passed`,
                 );
             }
         } else if (event.type === 'cleared') {
@@ -347,7 +357,7 @@ function normalizeForCompare(p: string): string {
 export function deactivate() {
     ExtensionOutputChannel.info('Extension', `WinCC OA ${EXTENSION_NAME} Extension deactivated`);
     cleanupCoreExtensionIntegration();
-    
+
     // Dispose test controllers
     flatTestController?.dispose();
     flatTestController = null;
@@ -355,13 +365,13 @@ export function deactivate() {
     treeTestController = null;
     suiteFolderTestController?.dispose();
     suiteFolderTestController = null;
-    
+
     // Clear cached test run data
     clearTestRunCache();
-    
+
     // Dispose test result watcher
     disposeTestResultWatcher();
-    
+
     if (testRunnerProjectStatusBarItem) {
         testRunnerProjectStatusBarItem.dispose();
         testRunnerProjectStatusBarItem = null;
@@ -419,7 +429,9 @@ async function selectTestRunnerProject(): Promise<SelectProjectResult> {
 
         ExtensionOutputChannel.info(
             'TestRunner',
-            `Selected TestRunner project: ${picked.project.getName()} (${picked.project.getVersion() ?? 'unknown version'})`,
+            `Selected TestRunner project: ${picked.project.getName()} (${
+                picked.project.getVersion() ?? 'unknown version'
+            })`,
         );
 
         return selectedTestRunnerProject;
@@ -487,7 +499,10 @@ async function startTestRunner(testRunId: string | null): Promise<void> {
     }
 
     const configPath = project.getConfigPath();
-    const logPath = path.join(project.getDir(ProjEnvProjectFileSysStruct.LOG_REL_PATH), 'PVSS_II.log');
+    const logPath = path.join(
+        project.getDir(ProjEnvProjectFileSysStruct.LOG_REL_PATH),
+        'PVSS_II.log',
+    );
 
     ExtensionOutputChannel.info(
         'TestRunner',
@@ -511,14 +526,16 @@ async function startTestRunner(testRunId: string | null): Promise<void> {
                 ctrlComponent.setVersion(version);
 
                 // Log output callback
-                
 
                 // Start testRunner.ctl with the test run ID
                 // Args: scriptName, [testRunId, '-n', '-config', configPath]
-                const exitCode = await ctrlComponent.start(
-                    ['testRunner.ctl',
-                    testRunId, '-n', '-config', configPath]
-                );
+                const exitCode = await ctrlComponent.start([
+                    'testRunner.ctl',
+                    testRunId,
+                    '-n',
+                    '-config',
+                    configPath,
+                ]);
 
                 if (exitCode === 0) {
                     ExtensionOutputChannel.info(
@@ -620,7 +637,7 @@ function sanitizeTestRunId(raw: string): string {
 
 async function pickTestRunIdFromWorkspace(): Promise<string | null> {
     const uri = await findTestRunsFiles();
-    
+
     if (!uri) {
         return null;
     }
@@ -693,14 +710,16 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
 
     if (uris.length > 1) {
         vscode.window.showWarningMessage(
-            `Multiple 'testRuns.config' or 'testRuns.json' files found in the workspace:\n${uris.map(u => '- ' + vscode.workspace.asRelativePath(u, false)).join('\n')}\nPlease ensure only one testRuns file is present.`,
+            `Multiple 'testRuns.config' or 'testRuns.json' files found in the workspace:\n${uris
+                .map((u) => '- ' + vscode.workspace.asRelativePath(u, false))
+                .join('\n')}\nPlease ensure only one testRuns file is present.`,
         );
         return null;
     }
 
     const foundUri = uris[0];
     const rootPath = path.dirname(foundUri.fsPath);
-    
+
     return setTestRunsFile(foundUri, rootPath);
 }
 
@@ -708,17 +727,17 @@ function setTestRunsFile(uri: vscode.Uri, rootPath: string): vscode.Uri {
     // Cache the root path and URI
     cachedTestRunsFileUri = uri;
     cachedTestWorkspaceRootPath = rootPath;
-    
+
     // Validate directory name
     const dirName = path.basename(rootPath);
     if (dirName !== 'WinCC_OA_Test') {
         vscode.window.showWarningMessage(
             `Test workspace directory is named '${dirName}'. ` +
-            `Expected 'WinCC_OA_Test'. Consider renaming for consistency, ` +
-            `or update 'winccoaCtrlTestFramework.testWorkspaceRoot' in settings.`,
+                `Expected 'WinCC_OA_Test'. Consider renaming for consistency, ` +
+                `or update 'winccoaCtrlTestFramework.testWorkspaceRoot' in settings.`,
         );
     }
-    
+
     ExtensionOutputChannel.debug(
         'Discovery',
         `Test workspace root path: ${cachedTestWorkspaceRootPath}`,
@@ -740,8 +759,6 @@ componentName or  MANAGER_TYPE         | "CTRL"                           | Mana
 #    TEST_MAX_DURATION    | 120                              | Maximal test duration in seconds
 */
 class OaTestManagerDefinition {
-
-   
     componentName: string;
     managerNum: number;
     debugOptions?: string;
@@ -753,19 +770,29 @@ class OaTestManagerDefinition {
     description?: string;
     testMaxDuration?: number;
 
-    constructor(options : Record<string, unknown>) {
-        this.componentName = typeof options['MANAGER_TYPE'] === 'string' ? options['MANAGER_TYPE'] : 'CTRL';
+    constructor(options: Record<string, unknown>) {
+        this.componentName =
+            typeof options['MANAGER_TYPE'] === 'string' ? options['MANAGER_TYPE'] : 'CTRL';
         this.managerNum = typeof options['MANAGER_NUM'] === 'number' ? options['MANAGER_NUM'] : -1;
-        this.debugOptions = typeof options['DEBUG_OPTIONS'] === 'string' ? options['DEBUG_OPTIONS'] : undefined;
-        this.managerOptions = typeof options['MANAGER_OPTIONS'] === 'string' ? options['MANAGER_OPTIONS'] : '';
+        this.debugOptions =
+            typeof options['DEBUG_OPTIONS'] === 'string' ? options['DEBUG_OPTIONS'] : undefined;
+        this.managerOptions =
+            typeof options['MANAGER_OPTIONS'] === 'string' ? options['MANAGER_OPTIONS'] : '';
         this.enable = typeof options['ENABLE'] === 'boolean' ? options['ENABLE'] : true;
         this.mandatory = typeof options['MANDATORY'] === 'boolean' ? options['MANDATORY'] : false;
         this.testCount = typeof options['TEST_COUNT'] === 'number' ? options['TEST_COUNT'] : 1;
-        this.withEnv = typeof options['WITH_ENV'] === 'object' ? options['WITH_ENV'] as Record<string, string> : undefined;
-        this.description = typeof options['DESCRIPTION'] === 'string' ? options['DESCRIPTION'] : undefined;
-        this.testMaxDuration = typeof options['TEST_MAX_DURATION'] === 'number' ? options['TEST_MAX_DURATION'] : undefined;
+        this.withEnv =
+            typeof options['WITH_ENV'] === 'object'
+                ? (options['WITH_ENV'] as Record<string, string>)
+                : undefined;
+        this.description =
+            typeof options['DESCRIPTION'] === 'string' ? options['DESCRIPTION'] : undefined;
+        this.testMaxDuration =
+            typeof options['TEST_MAX_DURATION'] === 'number'
+                ? options['TEST_MAX_DURATION']
+                : undefined;
     }
-};
+}
 
 type OaSubProjectDefinition = {
     id: string;
@@ -783,7 +810,7 @@ type OaTestProjectDefinition = {
     logAnalyzerOptions?: Record<string, unknown>;
 };
 
-class OaTestSuiteDefinition  {
+class OaTestSuiteDefinition {
     id: string;
     configRelPath: string;
     name?: string;
@@ -791,20 +818,16 @@ class OaTestSuiteDefinition  {
     testProjects: OaTestProjectDefinition[];
     userData?: Record<string, unknown>;
 
-    
     constructor(id: string, configRelPath: string) {
         this.id = id;
         this.configRelPath = configRelPath;
         this.testProjects = [];
     }
 
-    public initFromConfigFile() : void {
+    public initFromConfigFile(): void {
         // Placeholder for future implementation
     }
-
-};
-
-
+}
 
 let cachedTestRunDefinitions: Record<string, OaTestRunDefinition> | null = null;
 let cachedTestWorkspaceRootPath: string | null = null;
@@ -871,13 +894,8 @@ export class OaTestRunDefinition {
             const ts = opts.TEST_SUITE as Record<string, unknown>;
             if (ts.ID && typeof ts.ID === 'string') {
                 const configPath =
-                    ts.CONFIG && typeof ts.CONFIG === 'string'
-                        ? ts.CONFIG
-                        : 'testSuite.config';
-                this.testSuite = new OaTestSuiteDefinition(
-                    ts.ID,
-                    configPath
-                );
+                    ts.CONFIG && typeof ts.CONFIG === 'string' ? ts.CONFIG : 'testSuite.config';
+                this.testSuite = new OaTestSuiteDefinition(ts.ID, configPath);
             }
         }
 
@@ -889,15 +907,17 @@ export class OaTestRunDefinition {
                 }
             }
         }
-
     }
-};
+}
 
 async function pickTestRunIdFromTestRunsFile(testRunsFileUri: vscode.Uri): Promise<string | null> {
     await readOaTestRunDefinitions(testRunsFileUri);
     if (!cachedTestRunDefinitions || Object.keys(cachedTestRunDefinitions).length === 0) {
         vscode.window.showWarningMessage(
-            `No TEST_RUNS entries found in ${vscode.workspace.asRelativePath(testRunsFileUri, false)}.`,
+            `No TEST_RUNS entries found in ${vscode.workspace.asRelativePath(
+                testRunsFileUri,
+                false,
+            )}.`,
         );
         return null;
     }
@@ -942,17 +962,21 @@ export async function readOaTestRunDefinitions(testRunsFileUri: vscode.Uri): Pro
 
         cachedTestRunDefinitions = {};
         for (const [id, entryValue] of Object.entries(runs)) {
-
-            const testRun = new OaTestRunDefinition(id, isRecord(entryValue) ? entryValue : undefined);
+            const testRun = new OaTestRunDefinition(
+                id,
+                isRecord(entryValue) ? entryValue : undefined,
+            );
             cachedTestRunDefinitions[id] = testRun;
         }
 
         return Object.keys(cachedTestRunDefinitions);
-
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         vscode.window.showErrorMessage(
-            `Failed to read testRuns file: ${vscode.workspace.asRelativePath(testRunsFileUri, false)}. ${message}`,
+            `Failed to read testRuns file: ${vscode.workspace.asRelativePath(
+                testRunsFileUri,
+                false,
+            )}. ${message}`,
         );
     }
 

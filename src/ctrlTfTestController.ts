@@ -221,7 +221,6 @@ export class CtrlTfTestController implements vscode.Disposable {
                 child.children.add(testSuiteItem);
             }
         }
-
     }
 
     setAutoDiscovery(context: vscode.ExtensionContext): void {
@@ -230,9 +229,7 @@ export class CtrlTfTestController implements vscode.Disposable {
         }
         this.autoDiscoveryEnabled = true;
 
-        const watcherConfig = vscode.workspace.createFileSystemWatcher(
-            '**/testRuns.config',
-        );
+        const watcherConfig = vscode.workspace.createFileSystemWatcher('**/testRuns.config');
         const watcherJson = vscode.workspace.createFileSystemWatcher('**/testRuns.json');
 
         const refresh = () => {

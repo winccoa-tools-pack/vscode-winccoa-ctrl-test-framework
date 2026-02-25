@@ -72,7 +72,10 @@ export class SuiteFolderTestController extends BaseTestController {
         this.populateFromFolderTree(rootNode);
     }
 
-    private buildFolderTree(suiteConfigs: vscode.Uri[], testRunsFileUri: vscode.Uri): SuiteFolderNode {
+    private buildFolderTree(
+        suiteConfigs: vscode.Uri[],
+        testRunsFileUri: vscode.Uri,
+    ): SuiteFolderNode {
         const root: SuiteFolderNode = {
             name: 'TestSuites',
             fullPath: '',
@@ -87,7 +90,7 @@ export class SuiteFolderTestController extends BaseTestController {
         for (const configUri of suiteConfigs) {
             const relativePath = vscode.workspace.asRelativePath(configUri, false);
             const parts = relativePath.split(/[/\\]/);
-            
+
             // Find the "TestSuites" or "testSuites" folder as the root
             let startIndex = 0;
             for (let i = 0; i < parts.length; i++) {
@@ -170,19 +173,14 @@ export class SuiteFolderTestController extends BaseTestController {
         }
     }
 
-    private createFolderItem(
-        parent: vscode.TestItem | null,
-        node: SuiteFolderNode,
-    ): void {
-        const isSuiteFolder = node.name.toLowerCase().startsWith('suite_') || 
-                              node.name.toLowerCase().startsWith('sub_');
+    private createFolderItem(parent: vscode.TestItem | null, node: SuiteFolderNode): void {
+        const isSuiteFolder =
+            node.name.toLowerCase().startsWith('suite_') ||
+            node.name.toLowerCase().startsWith('sub_');
         const icon = isSuiteFolder ? 'beaker' : 'folder';
         const itemId = `suite-folder:${node.fullPath}`;
 
-        const item = this.testController.createTestItem(
-            itemId,
-            `$(${icon}) ${node.name}`,
-        );
+        const item = this.testController.createTestItem(itemId, `$(${icon}) ${node.name}`);
 
         item.canResolveChildren = node.children.size > 0 || node.configUris.length > 0;
 

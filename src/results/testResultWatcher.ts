@@ -52,29 +52,38 @@ export class TestResultWatcher implements vscode.Disposable {
         this.watcher = vscode.workspace.createFileSystemWatcher(pattern);
 
         // Watch for new files
-        this.watcher.onDidCreate(async (uri) => {
-            ExtensionOutputChannel.debug('ResultWatcher', `File created: ${uri.fsPath}`);
-            await this.handleFileChange(uri, 'added');
-        }, null, this.disposables);
+        this.watcher.onDidCreate(
+            async (uri) => {
+                ExtensionOutputChannel.debug('ResultWatcher', `File created: ${uri.fsPath}`);
+                await this.handleFileChange(uri, 'added');
+            },
+            null,
+            this.disposables,
+        );
 
         // Watch for changes
-        this.watcher.onDidChange(async (uri) => {
-            ExtensionOutputChannel.debug('ResultWatcher', `File changed: ${uri.fsPath}`);
-            await this.handleFileChange(uri, 'updated');
-        }, null, this.disposables);
+        this.watcher.onDidChange(
+            async (uri) => {
+                ExtensionOutputChannel.debug('ResultWatcher', `File changed: ${uri.fsPath}`);
+                await this.handleFileChange(uri, 'updated');
+            },
+            null,
+            this.disposables,
+        );
 
         // Watch for deletions
-        this.watcher.onDidDelete((uri) => {
-            ExtensionOutputChannel.debug('ResultWatcher', `File deleted: ${uri.fsPath}`);
-            this.handleFileDelete(uri);
-        }, null, this.disposables);
+        this.watcher.onDidDelete(
+            (uri) => {
+                ExtensionOutputChannel.debug('ResultWatcher', `File deleted: ${uri.fsPath}`);
+                this.handleFileDelete(uri);
+            },
+            null,
+            this.disposables,
+        );
 
         this.disposables.push(this.watcher);
 
-        ExtensionOutputChannel.info(
-            'ResultWatcher',
-            `Started watching: ${resultsPath}`,
-        );
+        ExtensionOutputChannel.info('ResultWatcher', `Started watching: ${resultsPath}`);
     }
 
     /**
@@ -123,10 +132,7 @@ export class TestResultWatcher implements vscode.Disposable {
             this.resultsCache.set(r.fileUri, r);
         }
 
-        ExtensionOutputChannel.info(
-            'ResultWatcher',
-            `Scanned ${results.length} result files`,
-        );
+        ExtensionOutputChannel.info('ResultWatcher', `Scanned ${results.length} result files`);
 
         return results;
     }
@@ -152,7 +158,7 @@ export class TestResultWatcher implements vscode.Disposable {
      */
     getResultsBySuite(): Map<string, ParsedTestResult[]> {
         const grouped = new Map<string, ParsedTestResult[]>();
-        
+
         for (const result of this.resultsCache.values()) {
             const existing = grouped.get(result.suiteId) ?? [];
             existing.push(result);
@@ -167,7 +173,7 @@ export class TestResultWatcher implements vscode.Disposable {
      */
     getResultsByProject(): Map<string, ParsedTestResult[]> {
         const grouped = new Map<string, ParsedTestResult[]>();
-        
+
         for (const result of this.resultsCache.values()) {
             const key = `${result.suiteId}/${result.projectName}`;
             const existing = grouped.get(key) ?? [];
@@ -205,10 +211,7 @@ export class TestResultWatcher implements vscode.Disposable {
         return { total, passed, failed, crashed };
     }
 
-    private async handleFileChange(
-        uri: vscode.Uri,
-        type: 'added' | 'updated',
-    ): Promise<void> {
+    private async handleFileChange(uri: vscode.Uri, type: 'added' | 'updated'): Promise<void> {
         const result = await this.parser.parseFile(uri);
         if (result) {
             this.resultsCache.set(result.fileUri, result);
