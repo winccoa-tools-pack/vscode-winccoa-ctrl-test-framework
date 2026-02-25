@@ -210,7 +210,7 @@ async function promptAndScanResults(): Promise<void> {
                 cancellable: false,
             },
             async (progress) => {
-                const results = await watcher.scanAll();
+                await watcher.scanAll();
                 const stats = watcher.getStatistics();
 
                 progress.report({ increment: 100 });

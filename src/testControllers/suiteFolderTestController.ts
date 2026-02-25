@@ -66,16 +66,13 @@ export class SuiteFolderTestController extends BaseTestController {
         }
 
         // Build folder tree from suite config paths
-        const rootNode = this.buildFolderTree(suiteConfigs, testRunsFileUri);
+        const rootNode = this.buildFolderTree(suiteConfigs);
 
         // Create test items from the folder tree
         this.populateFromFolderTree(rootNode);
     }
 
-    private buildFolderTree(
-        suiteConfigs: vscode.Uri[],
-        testRunsFileUri: vscode.Uri,
-    ): SuiteFolderNode {
+    private buildFolderTree(suiteConfigs: vscode.Uri[]): SuiteFolderNode {
         const root: SuiteFolderNode = {
             name: 'TestSuites',
             fullPath: '',
@@ -168,7 +165,7 @@ export class SuiteFolderTestController extends BaseTestController {
 
     private populateFromFolderTree(rootNode: SuiteFolderNode): void {
         // For each child of root, create test items
-        for (const [name, node] of rootNode.children) {
+        for (const [, node] of rootNode.children) {
             this.createFolderItem(null, node);
         }
     }

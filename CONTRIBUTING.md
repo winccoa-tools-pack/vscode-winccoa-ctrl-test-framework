@@ -86,51 +86,12 @@ npm run test:coverage      # With coverage report
 
 ---
 
-## AI Assistant Contribution Guidelines
+## AI Coding Assistants
 
-When working with AI coding assistants (GitHub Copilot, Claude, etc.), follow these rules:
+When working with AI coding assistants (GitHub Copilot, Claude, Cursor, etc.), see the dedicated instructions:
 
-### Focus on Feature Completion
-
-- **Complete one feature before starting another** — Do not leave partial implementations
-- Verify the feature works end-to-end before moving on
-- Mark todos as completed immediately after finishing
-
-### Documentation First
-
-- Document features, APIs, and commands as you implement them
-- Update README.md with new commands and settings
-- Propose creating screenshots for UX documentation
-- Keep the plan.md or issue descriptions up to date
-
-### Code Quality
-
-- Run `npm run format` to format code properly before committing
-- Run `npm test` to build and test local changes
-- Ensure TypeScript compiles without errors: `npm run compile`
-- Follow existing code patterns and conventions
-
-### Testing Requirements
-
-- **All new features must have automated tests**
-- Unit tests: Focus on improving code coverage
-- Integration tests: Test functionality with WinCC OA and OS interactions
-- Run the full test suite before submitting changes
-
-### PR Title and Description
-
-- Use markdown format for PR descriptions
-- Follow the template: `.github/PULL_REQUEST_TEMPLATE/feature-bugfix.md`
-- Link issues using keywords:
-  - `Fixes #123` — Closes the issue
-  - `Closes #123` — Closes the issue  
-  - `Related to #123` — References without closing
-
-### GitFlow Compliance
-
-- Always branch from current `origin/develop` for new features
-- Use naming convention: `feature/<gh-issue-id>/<what-will-be-done>`
-- The GitFlow automation handles merging and releases
+- **Full instructions:** [.github/copilot-instructions.md](.github/copilot-instructions.md)
+- **Quick reference:** [AGENT.md](AGENT.md)
 
 ---
 

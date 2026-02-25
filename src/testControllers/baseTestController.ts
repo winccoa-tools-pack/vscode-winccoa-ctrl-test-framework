@@ -41,6 +41,7 @@ export abstract class BaseTestController implements vscode.Disposable {
     /**
      * Resolve children for a specific test item (lazy loading).
      */
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     protected async resolveChildren(_item: vscode.TestItem): Promise<void> {
         // Default: no lazy loading - override in subclasses if needed
     }
@@ -157,6 +158,7 @@ export abstract class BaseTestController implements vscode.Disposable {
      * Map a parsed result to this controller's test item ID.
      * Override in subclasses to provide specific mapping logic.
      */
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     protected mapResultToTestItemId(_result: ParsedTestResult): string | null {
         // Default: no mapping - subclasses should override
         return null;
