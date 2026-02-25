@@ -97,23 +97,23 @@ suite('Full VS Code Integration Tests with WinCC OA', () => {
         });
     });
 
-    test('should execute VS Code commands', async function () {
+    test('should register TestFramework commands', async function () {
         this.timeout(10000);
 
-        // Verify the template command is registered
+        // Verify the TestFramework commands are registered
         const commands = await vscode.commands.getCommands(true);
-        assert.ok(
-            commands.includes('winccoa.helloWorld'),
-            'Hello World command should be registered',
-        );
 
-        // Execute the command (it may be a no-op in headless test runs)
-        try {
-            await vscode.commands.executeCommand('winccoa.helloWorld');
-            console.log('✅ Hello World command executed successfully');
-        } catch (error) {
-            console.log('⚠️  Command execution note:', (error as Error).message);
+        const expectedCommands = [
+            'winccoa.ctrlTestFramework.startTestRunner',
+            'winccoa.ctrlTestFramework.selectTestRunnerProject',
+            'winccoa.ctrlTestFramework.startTestSuite',
+        ];
+
+        for (const cmd of expectedCommands) {
+            assert.ok(commands.includes(cmd), `Command ${cmd} should be registered`);
         }
+
+        console.log(`✅ All ${expectedCommands.length} TestFramework commands are registered`);
     });
 
     test('should wait for Core extension API and trigger onDidChangeProject (example)', async function () {

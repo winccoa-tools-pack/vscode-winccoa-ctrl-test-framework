@@ -88,6 +88,14 @@
 
 - [ ] **#37 - Unit and integration tests**: Tests for parser, watcher, controllers, VS Code extension
 
+### AI Integration
+
+- [ ] **#38 - Language Model Tools**: Add VS Code `lm.registerTool()` integration for GitHub Copilot / AI assistants
+  - Run test suite from chat
+  - Query test results (passed/failed/crashed)
+  - List available TEST_RUN_IDs
+  - Explain test failures using result JSON
+
 ---
 
 ## Priority Order (Next Steps)
@@ -99,4 +107,5 @@
 5. Implement CTRL_COVERAGE (#35) and -startIde (#36) options
 6. Documentation (#18)
 7. Testing (#37)
-8. CI/CD (#14)
+8. AI Integration / Language Model Tools (#38)
+9. CI/CD (#14)
