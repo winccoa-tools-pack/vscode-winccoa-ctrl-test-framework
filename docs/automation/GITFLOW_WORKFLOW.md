@@ -85,6 +85,20 @@ Workflow: `.github/workflows/apply-settings-and-rulesets.yml`
   - `.github/rulesets/*.yml`
 - Requires an admin-capable token (`REPO_ADMIN_TOKEN`) to apply settings/rulesets.
 
+### Develop: allow repo owner without reviewers
+
+Requirement: the repository owner (creator) may push/merge into `develop` without reviewer requirements.
+
+How this is handled:
+
+- The `develop` ruleset is defined in [.github/rulesets/01-develop.yml](.github/rulesets/01-develop.yml) and uses `bypass_actors` with `bypass_mode: pull_request`.
+- In organization repos, the simplest portable option is to ensure the repo owner is an org admin (already covered by the default `OrganizationAdmin` bypass).
+- If you need to allow a specific user/team (instead of all org admins), configure it in GitHub UI:
+  - Repository → **Settings** → **Rules** → **Rulesets** → “Develop branch protection” → **Bypass list**
+  - Add the repository owner as a bypass actor for **Pull request requirements**
+
+Note: encoding a specific user as `bypass_actors` in YAML is possible, but requires the numeric GitHub user/team ID and is therefore not portable across forks/orgs.
+
 Note: the provided rulesets require these status check contexts:
 
 - `CI/CD Pipeline - Required`
