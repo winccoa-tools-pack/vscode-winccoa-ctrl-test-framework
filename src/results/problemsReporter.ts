@@ -8,7 +8,7 @@ const DIAGNOSTIC_SOURCE = 'WinCC OA TestFramework';
 const DIAGNOSTIC_COLLECTION_NAME = 'WinCC OA TestFramework';
 
 function isInformationalTestCase(tc: TestCaseResult): boolean {
-    return tc.Method === 'oaUnitInfo' || tc.Result === 'Undefined';
+    return tc.Method === 'oaUnitInfo' && tc.Result === 'Undefined';
 }
 
 export function pickLatestResultsPerProject(results: ParsedTestResult[]): ParsedTestResult[] {

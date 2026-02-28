@@ -4,7 +4,7 @@ import { TestCaseResult } from './types';
 function isInformationalTestCase(testCase: TestCaseResult): boolean {
     // oaUnitInfo is used for logging/debug and is not a real assertion.
     // Some TestFramework versions serialize this as Result="Undefined".
-    return testCase.Method === 'oaUnitInfo' || testCase.Result === 'Undefined';
+    return testCase.Method === 'oaUnitInfo' && testCase.Result === 'Undefined';
 }
 
 function normalizeStdStream(value: TestCaseResult['StdOut'] | TestCaseResult['StdErr']): string {

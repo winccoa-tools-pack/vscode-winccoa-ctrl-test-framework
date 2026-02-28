@@ -14,8 +14,8 @@ suite('Bug tracker activation prompt', () => {
     let originalInput: typeof vscode.window.showInputBox;
 
     async function resetSettings(): Promise<void> {
-        await config.update(promptKey, true, vscode.ConfigurationTarget.Workspace);
-        await config.update(templateKey, '', vscode.ConfigurationTarget.Workspace);
+        await config.update(promptKey, true, vscode.ConfigurationTarget.Global);
+        await config.update(templateKey, '', vscode.ConfigurationTarget.Global);
     }
 
     setup(async () => {
@@ -35,8 +35,9 @@ suite('Bug tracker activation prompt', () => {
 
         await promptBugTrackerUrlTemplateOnActivation();
 
+        const updated = vscode.workspace.getConfiguration(EXTENSION_CONFIG_SECTION);
         assert.strictEqual(
-            config.get<boolean>(promptKey),
+            updated.get<boolean>(promptKey),
             false,
             'Expected prompt setting to be disabled after choosing Never',
         );
@@ -48,8 +49,9 @@ suite('Bug tracker activation prompt', () => {
 
         await promptBugTrackerUrlTemplateOnActivation();
 
+        const updated = vscode.workspace.getConfiguration(EXTENSION_CONFIG_SECTION);
         assert.strictEqual(
-            config.get<string>(templateKey),
+            updated.get<string>(templateKey),
             'https://jira.example.com/browse/{id}',
             'Expected template to be saved after choosing Yes',
         );
@@ -60,13 +62,14 @@ suite('Bug tracker activation prompt', () => {
 
         await promptBugTrackerUrlTemplateOnActivation();
 
+        const updated = vscode.workspace.getConfiguration(EXTENSION_CONFIG_SECTION);
         assert.strictEqual(
-            config.get<boolean>(promptKey),
+            updated.get<boolean>(promptKey),
             true,
             'Expected prompt setting to remain enabled after choosing No',
         );
         assert.strictEqual(
-            config.get<string>(templateKey),
+            updated.get<string>(templateKey),
             '',
             'Expected template to remain empty after choosing No',
         );

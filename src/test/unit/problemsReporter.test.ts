@@ -12,7 +12,7 @@ import { ParsedTestResult } from '../../results/types';
 
 function makeResult(overrides: Partial<ParsedTestResult>): ParsedTestResult {
     return {
-        fileUri: overrides.fileUri ?? vscode.Uri.file('C:\\tmp\\r.json').toString(),
+        fileUri: overrides.fileUri ?? vscode.Uri.file(path.join(os.tmpdir(), 'r.json')).toString(),
         suiteId: overrides.suiteId ?? 'suite_A',
         projectName: overrides.projectName ?? 'Project1',
         timestamp: overrides.timestamp ?? 1,
@@ -34,6 +34,10 @@ function makeResult(overrides: Partial<ParsedTestResult>): ParsedTestResult {
 }
 
 suite('ProblemsReporter Unit Tests', () => {
+    // Platform-appropriate paths so tests pass on both Windows and Linux CI
+    const testScriptsDir = path.join(os.tmpdir(), 'tf-test-scripts');
+    const resultsDir = path.join(os.tmpdir(), 'WinCC_OA_Test', 'Results', 'Partly');
+
     test('pickLatestResultsPerProject keeps newest by timestamp', () => {
         const oldRes = makeResult({ suiteId: 'suite_A', projectName: 'P', timestamp: 1 });
         const newRes = makeResult({ suiteId: 'suite_A', projectName: 'P', timestamp: 2 });
@@ -68,6 +72,7 @@ suite('ProblemsReporter Unit Tests', () => {
 
     test('pickRelevantResultsPerProject includes newest KnownBug file even when failures exist', () => {
         const failing = makeResult({
+            fileUri: vscode.Uri.file(path.join(os.tmpdir(), 'fail.json')).toString(),
             suiteId: 'suite_A',
             projectName: 'P',
             timestamp: 10,
@@ -79,6 +84,7 @@ suite('ProblemsReporter Unit Tests', () => {
         });
 
         const knownBug = makeResult({
+            fileUri: vscode.Uri.file(path.join(os.tmpdir(), 'kb.json')).toString(),
             suiteId: 'suite_A',
             projectName: 'P',
             timestamp: 20,
@@ -108,7 +114,12 @@ suite('ProblemsReporter Unit Tests', () => {
     test('buildDiagnosticsByUri creates diagnostics for failed cases with location', async () => {
         const failing = makeResult({
             fileUri: vscode.Uri.file(
-                'C:\\WinCC_OA_Test\\Results\\Partly\\suite_A\\Project1\\1_{11111111-1111-1111-1111-111111111111}.json',
+                path.join(
+                    resultsDir,
+                    'suite_A',
+                    'Project1',
+                    '1_{11111111-1111-1111-1111-111111111111}.json',
+                ),
             ).toString(),
             suiteId: 'suite_A',
             projectName: 'Project1',
@@ -124,7 +135,7 @@ suite('ProblemsReporter Unit Tests', () => {
                         ErrMsg: 'expected true',
                         CurrentValue: 'false',
                         ReferenceValue: 'true',
-                        StackTrace: ['void test() at C:\\scripts\\test.ctl:42'],
+                        StackTrace: [`void test() at ${path.join(testScriptsDir, 'test.ctl')}:42`],
                     },
                     {
                         TcId: 'INFO-1',
@@ -142,7 +153,7 @@ suite('ProblemsReporter Unit Tests', () => {
 
         const diags = await buildDiagnosticsByUri([failing]);
 
-        const expectedUri = vscode.Uri.file('C:\\scripts\\test.ctl').toString();
+        const expectedUri = vscode.Uri.file(path.join(testScriptsDir, 'test.ctl')).toString();
         assert.ok(diags.has(expectedUri), 'Should create diagnostics for source file');
 
         const list = diags.get(expectedUri) ?? [];
@@ -157,7 +168,12 @@ suite('ProblemsReporter Unit Tests', () => {
 
     test('buildDiagnosticsByUri falls back to result JSON file when no stack trace', async () => {
         const resUri = vscode.Uri.file(
-            'C:\\WinCC_OA_Test\\Results\\Partly\\suite_A\\Project1\\2_{22222222-2222-2222-2222-222222222222}.json',
+            path.join(
+                resultsDir,
+                'suite_A',
+                'Project1',
+                '2_{22222222-2222-2222-2222-222222222222}.json',
+            ),
         );
 
         const failingNoLoc = makeResult({
@@ -183,17 +199,22 @@ suite('ProblemsReporter Unit Tests', () => {
         const oldKnownBugAsWarning = config.get<boolean>('knownBugAsWarning');
         const oldTemplate = config.get<string>('bugTrackerUrlTemplate');
 
-        await config.update('knownBugAsWarning', true, vscode.ConfigurationTarget.Workspace);
+        await config.update('knownBugAsWarning', true, vscode.ConfigurationTarget.Global);
         await config.update(
             'bugTrackerUrlTemplate',
             'https://tracker.example.local/issue/{id}',
-            vscode.ConfigurationTarget.Workspace,
+            vscode.ConfigurationTarget.Global,
         );
 
         try {
             const failing = makeResult({
                 fileUri: vscode.Uri.file(
-                    'C:\\WinCC_OA_Test\\Results\\Partly\\suite_A\\Project1\\3_{33333333-3333-3333-3333-333333333333}.json',
+                    path.join(
+                        resultsDir,
+                        'suite_A',
+                        'Project1',
+                        '3_{33333333-3333-3333-3333-333333333333}.json',
+                    ),
                 ).toString(),
                 suiteId: 'suite_A',
                 projectName: 'Project1',
@@ -206,14 +227,18 @@ suite('ProblemsReporter Unit Tests', () => {
                             Result: 'Fail',
                             Method: 'oaUnitAssertEqual',
                             KnownBug: 'BUG-123',
-                            StackTrace: ['void test() at C:\\scripts\\knownBug.ctl:10'],
+                            StackTrace: [
+                                `void test() at ${path.join(testScriptsDir, 'knownBug.ctl')}:10`,
+                            ],
                         },
                     ],
                 },
             });
 
             const diags = await buildDiagnosticsByUri([failing]);
-            const expectedUri = vscode.Uri.file('C:\\scripts\\knownBug.ctl').toString();
+            const expectedUri = vscode.Uri.file(
+                path.join(testScriptsDir, 'knownBug.ctl'),
+            ).toString();
             const list = diags.get(expectedUri) ?? [];
             assert.strictEqual(list.length, 1);
             assert.strictEqual(list[0].severity, vscode.DiagnosticSeverity.Warning);
@@ -233,12 +258,12 @@ suite('ProblemsReporter Unit Tests', () => {
             await config.update(
                 'knownBugAsWarning',
                 oldKnownBugAsWarning,
-                vscode.ConfigurationTarget.Workspace,
+                vscode.ConfigurationTarget.Global,
             );
             await config.update(
                 'bugTrackerUrlTemplate',
                 oldTemplate,
-                vscode.ConfigurationTarget.Workspace,
+                vscode.ConfigurationTarget.Global,
             );
         }
     });
@@ -259,7 +284,12 @@ suite('ProblemsReporter Unit Tests', () => {
 
         const failing = makeResult({
             fileUri: vscode.Uri.file(
-                'C:\\WinCC_OA_Test\\Results\\Partly\\suite_A\\Project1\\4_{44444444-4444-4444-4444-444444444444}.json',
+                path.join(
+                    resultsDir,
+                    'suite_A',
+                    'Project1',
+                    '4_{44444444-4444-4444-4444-444444444444}.json',
+                ),
             ).toString(),
             suiteId: 'suite_A',
             projectName: 'Project1',

@@ -34,7 +34,7 @@ export async function promptBugTrackerUrlTemplateOnActivation(): Promise<void> {
     );
 
     if (choice === never) {
-        await config.update(PROMPT_ON_STARTUP_KEY, false, vscode.ConfigurationTarget.Workspace);
+        await config.update(PROMPT_ON_STARTUP_KEY, false, vscode.ConfigurationTarget.Global);
         return;
     }
 
@@ -71,9 +71,5 @@ export async function promptBugTrackerUrlTemplateOnActivation(): Promise<void> {
         return;
     }
 
-    await config.update(
-        BUG_TRACKER_URL_TEMPLATE_KEY,
-        trimmed,
-        vscode.ConfigurationTarget.Workspace,
-    );
+    await config.update(BUG_TRACKER_URL_TEMPLATE_KEY, trimmed, vscode.ConfigurationTarget.Global);
 }
