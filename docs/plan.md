@@ -98,6 +98,109 @@
 
 ---
 
+## Planned Feature: VS Code command to create a default TestFramework workspace
+
+We want to provide a VS Code command that scaffolds a new *default* WinCC OA CTRL TestFramework workspace folder on the local machine.
+
+**Goal**
+
+- Command creates the default workspace directory and the minimal default config/suite skeleton so a developer can start the TestFramework quickly.
+
+**Proposed VS Code command**
+
+- `winccoaCtrlTestFramework.createDefaultWorkspace`
+
+**Manual reference procedure (copied from TestFramework “First steps”)**
+
+1. Create a standard runnable WinCC OA project
+   - Add the `TestFramework_<Version>` project as a sub project.
+   - Recommendation: store this project in the TestFramework workspace under `Projects/TfCustomized`.
+
+2. Define a Test Workspace
+   - Create a new default Test-Workspace directory:
+     - Windows: `C:\\WinCC_OA_Test`
+     - Linux: `/opt/WinCC_OA_Test/`
+
+3. Open the project console and add a TestFramework CTRL manager
+   - Open the project console **without starting the project**.
+   - Add a new CTRL manager with start parameter: `testRunner.ctl -n`.
+   - Start `testRunner.ctl` once to create the basic folder structure in the TestFramework workspace.
+   - Configure that CTRL manager to start **manually** (otherwise tests can run in a loop).
+
+4. Define a TestFramework base configuration file
+   - Create `testRuns.config` in the base folder of the TestFramework workspace:
+     - Windows: `C:\\WinCC_OA_Test\\testRuns.config`
+     - Linux: `/opt/WinCC_OA_Test/testRuns.config`
+
+```json
+{
+  "TEST_RUNS":{
+    "helloWorld":{
+      "DESCRIPTION":"My first testrun",
+      "NAME":"helloWorld",
+      "TEST_SUITE":{
+        "CONFIG":"testSuite.config",
+        "ID":"suite_helloWorld"
+      }
+    }
+  }
+}
+```
+
+5. Create a test suite
+   - Create a suite folder under `TestSuites/` with the same name as the suite ID.
+     - Windows: `C:\\WinCC_OA_Test\\TestSuites\\suite_helloWorld`
+     - Linux: `/opt/WinCC_OA_Test/TestSuites/suite_helloWorld/`
+   - Create the suite config file:
+     - Windows: `C:\\WinCC_OA_Test\\TestSuites\\suite_helloWorld\\testSuite.config`
+     - Linux: `/opt/WinCC_OA_Test/TestSuites/suite_helloWorld/testSuite.config`
+
+```json
+{
+    "NAME": "Hello world test-suite",
+    "DESCRIPTION": "Execute example from WinCC OA",
+    "TEST_PROJECTS": [
+        "myUnitTest"
+    ]
+}
+```
+
+6. Define a test project
+   - Create the test project configuration:
+     - Windows: `C:\\WinCC_OA_Test\\TestSuites\\suite_helloWorld\\testProj.myUnitTest.config`
+     - Linux: `/opt/WinCC_OA_Test/TestSuites/suite_helloWorld/testProj.myUnitTest.config`
+
+```json
+{
+  "ID":"TestProject_helloWorld",
+  "NAME":"TestProject helloWorld",
+  "DESCRIPTION":"My first test project.",
+  "TEST_MANAGERS":[
+    {
+      "MANAGER_OPTIONS":"examples/libs/classes/oaTest/OaTest.ctl -n"
+    }
+  ]
+}
+```
+
+7. Run the tests
+   - Trigger the test run by starting the CTRL manager with `testRunner.ctl` and the testRunId:
+
+```shell
+testRunner.ctl helloWorld -n
+```
+
+**Notes for implementing the command in this extension**
+
+- The command should scaffold the workspace folder + files (and optionally open the folder), but not auto-start managers *without asking*.
+- On invocation, ask the user which workspace folder to create:
+  - Default: `C:\\WinCC_OA_Test` (Windows) / `/opt/WinCC_OA_Test` (Linux)
+  - Or select a custom folder
+  - Constraint: the selected path must be **inside the currently opened VS Code workspace folder** (reject paths outside).
+- After scaffolding succeeds, prompt the user to verify the setup by starting `testRunner.ctl -n` once.
+  - UX idea: an information message like “Workspace created. Start `testRunner.ctl -n` now to verify?” with actions.
+- The extension setting `winccoaCtrlTestFramework.testWorkspaceRoot` can still be used as a pre-filled default, but the command should explicitly confirm/override it during creation.
+
 ## Priority Order (Next Steps)
 
 1. ~~Create issues for pending features above~~ ✅ Done

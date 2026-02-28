@@ -43,6 +43,11 @@
     "contributes": {
         "commands": [
             {
+                "command": "winccoa.ctrlTestFramework.createDefaultWorkspace",
+                "title": "$(folder) Create Default TestFramework Workspace",
+                "category": "WinCC OA TestFramework"
+            },
+            {
                 "command": "winccoa.ctrlTestFramework.startTestRunner",
                 "title": "$(beaker) Start TestRunner (selected TEST_RUN_ID)",
                 "category": "WinCC OA TestFramework"
@@ -55,6 +60,11 @@
             {
                 "command": "winccoa.ctrlTestFramework.startTestSuite",
                 "title": "$(beaker) Start Test Suite (testSuite.config)",
+                "category": "WinCC OA TestFramework"
+            },
+            {
+                "command": "winccoa.ctrlTestFramework.scanResults",
+                "title": "$(sync) Scan Test Results (refresh Problems)",
                 "category": "WinCC OA TestFramework"
             }
         ],
@@ -95,7 +105,25 @@
                 "winccoaCtrlTestFramework.testWorkspaceRoot": {
                     "type": "string",
                     "default": "WinCC_OA_Test",
-                    "description": "Relative path to the test workspace root directory (containing testRuns.config). Expected directory name is 'WinCC_OA_Test'.",
+                    "description": "Path to the test workspace root directory (containing testRuns.config). Can be a relative path (within the current workspace) or an absolute path. Expected directory name is 'WinCC_OA_Test'.",
+                    "scope": "resource"
+                },
+                "winccoaCtrlTestFramework.knownBugAsWarning": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "If enabled, failed test cases with a 'KnownBug' field are reported as warnings (instead of errors) in Problems.",
+                    "scope": "resource"
+                },
+                "winccoaCtrlTestFramework.bugTrackerUrlTemplate": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional URL template to link KnownBug IDs to your bug tracker. Use '{id}' as placeholder, e.g. 'https://jira.example.com/browse/{id}'.",
+                    "scope": "resource"
+                },
+                "winccoaCtrlTestFramework.promptForBugTrackerUrlTemplateOnStartup": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "If enabled and no bug tracker URL template is set, the extension prompts on activation to configure one (Yes/No/Never).",
                     "scope": "resource"
                 }
             }

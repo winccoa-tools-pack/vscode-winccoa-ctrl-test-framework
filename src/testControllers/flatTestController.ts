@@ -16,8 +16,8 @@ export const FLAT_CONTROLLER_LABEL = 'WinCC OA TestRuns (Flat)';
  * Best for quick access when you know the exact test run you want to execute.
  */
 export class FlatTestController extends BaseTestController {
-    constructor() {
-        super(FLAT_CONTROLLER_ID, FLAT_CONTROLLER_LABEL);
+    constructor(id: string = FLAT_CONTROLLER_ID, label: string = FLAT_CONTROLLER_LABEL) {
+        super(id, label);
     }
 
     async discoverTests(): Promise<void> {

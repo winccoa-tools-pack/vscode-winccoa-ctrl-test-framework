@@ -13,9 +13,7 @@ export interface TestCaseResult {
     Note?: string;
     /** Assertion method used (e.g., "oaUnitAssertEqual", "oaUnitAssertTrue") */
     Method?: string;
-    /** Script location with line number */
-    Location?: string;
-    /** Call stack at assertion point */
+    /** Call stack at assertion point (use this for source navigation) */
     StackTrace?: string[];
     /** Result status */
     Result: 'Pass' | 'Fail' | 'Abort' | string;
@@ -27,6 +25,8 @@ export interface TestCaseResult {
     ReferenceValue?: unknown;
     /** Error/success message */
     ErrMsg?: string;
+    /** Known bug tracking ID(s). When present, the failure can be downgraded to a warning. */
+    KnownBug?: string | string[];
     /** Start timestamp (ISO 8601) */
     StartTimeStamp?: string;
     /** End timestamp (ISO 8601) */
@@ -68,6 +68,8 @@ export interface TestStatistic {
     Passed: number;
     Failed: number;
     Aborted: number;
+    /** Number of known-bug assertions (some TestFramework versions emit this field) */
+    KnownBugs?: number;
 }
 
 /**

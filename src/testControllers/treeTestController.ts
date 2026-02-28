@@ -17,8 +17,8 @@ export const TREE_CONTROLLER_LABEL = 'WinCC OA TestRuns (Tree)';
  * No file level - shows the tree directly from the config.
  */
 export class TreeTestController extends BaseTestController {
-    constructor() {
-        super(TREE_CONTROLLER_ID, TREE_CONTROLLER_LABEL);
+    constructor(id: string = TREE_CONTROLLER_ID, label: string = TREE_CONTROLLER_LABEL) {
+        super(id, label);
     }
 
     async discoverTests(): Promise<void> {
