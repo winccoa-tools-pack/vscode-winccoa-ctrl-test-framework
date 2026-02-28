@@ -62,6 +62,7 @@
 ### #17 - Reporting: performance (P2)
 
 - [ ] Performance metrics and reporting
+- [ ] Include per-testcase `StdOut` / `StdErr` (WinCC OA 3.21+) in report views for debugging
 
 ### #18 - Docs: usage (P1)
 
@@ -98,19 +99,29 @@
 
 ---
 
-## Planned Feature: VS Code command to create a default TestFramework workspace
+## Planned Feature: VS Code command to create a default TestFramework workspace ✅
 
-We want to provide a VS Code command that scaffolds a new *default* WinCC OA CTRL TestFramework workspace folder on the local machine.
+- ✅ VS Code command: `winccoaCtrlTestFramework.createDefaultWorkspace`
+- ✅ Scaffolds complete workspace: `testRuns.config`, `TestSuites/suite_helloWorld/` (suite + project configs)
+- ✅ Scaffolds `Projects/TfCustomized/` with `config/config`, `config/progs`, and `README.md`
+- ✅ Interactive path selection (default or custom relative path, must be inside opened workspace folder)
+- ✅ Post-create verification prompt: offers to start `testRunner.ctl helloWorld -n`
+- ✅ Auto-prompt: when no `testRuns.config` is found during discovery, offers to create workspace (once per session)
+- ✅ WinCC OA version picker: auto-selects if only one version installed, shows QuickPick if multiple, uses `getAvailableWinCCOAVersions()` / `getWinCCOAInstallationPathByVersion()`
+- ✅ Scaffolded `TfCustomized` config uses selected WinCC OA version and install path (falls back to 3.21)
+- ✅ Updates `winccoaCtrlTestFramework.testWorkspaceRoot` setting after creation
+- ✅ Unit tests for scaffolder and command registration (including version parameterization)
 
-**Goal**
+**Implementation files:**
 
-- Command creates the default workspace directory and the minimal default config/suite skeleton so a developer can start the TestFramework quickly.
+- `src/testWorkspace/scaffolder.ts` — file-system scaffolding logic
+- `src/extension.ts` — command handler, interactive prompts, auto-prompt on missing config
+- `src/test/unit/workspaceScaffolder.test.ts` — scaffolder unit tests
 
-**Proposed VS Code command**
+**Manual reference procedure (from TestFramework "First steps")**
 
-- `winccoaCtrlTestFramework.createDefaultWorkspace`
-
-**Manual reference procedure (copied from TestFramework “First steps”)**
+<details>
+<summary>Expand for step-by-step manual setup</summary>
 
 1. Create a standard runnable WinCC OA project
    - Add the `TestFramework_<Version>` project as a sub project.
@@ -190,16 +201,7 @@ We want to provide a VS Code command that scaffolds a new *default* WinCC OA CTR
 testRunner.ctl helloWorld -n
 ```
 
-**Notes for implementing the command in this extension**
-
-- The command should scaffold the workspace folder + files (and optionally open the folder), but not auto-start managers *without asking*.
-- On invocation, ask the user which workspace folder to create:
-  - Default: `C:\\WinCC_OA_Test` (Windows) / `/opt/WinCC_OA_Test` (Linux)
-  - Or select a custom folder
-  - Constraint: the selected path must be **inside the currently opened VS Code workspace folder** (reject paths outside).
-- After scaffolding succeeds, prompt the user to verify the setup by starting `testRunner.ctl -n` once.
-  - UX idea: an information message like “Workspace created. Start `testRunner.ctl -n` now to verify?” with actions.
-- The extension setting `winccoaCtrlTestFramework.testWorkspaceRoot` can still be used as a pre-filled default, but the command should explicitly confirm/override it during creation.
+</details>
 
 ## Priority Order (Next Steps)
 

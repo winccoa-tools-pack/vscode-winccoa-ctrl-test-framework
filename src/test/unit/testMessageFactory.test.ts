@@ -172,6 +172,21 @@ suite('TestMessageFactory Unit Tests', () => {
 
             assert.ok(!message.includes('Result:'));
         });
+
+        test('includes StdOut/StdErr for non-passing tests when present', () => {
+            const testCase: TestCaseResult = {
+                TcId: 'TEST-STD-001',
+                Result: 'Undefined',
+                Method: 'oaUnitAssertEqual',
+                StdOut: 'some stdout line',
+                StdErr: 'some stderr line',
+            };
+
+            const message = formatTestCaseMessage(testCase);
+
+            assert.ok(message.includes('StdOut:'), 'Expected StdOut to be included');
+            assert.ok(message.includes('StdErr:'), 'Expected StdErr to be included');
+        });
     });
 
     suite('createTestMessagesForFailures', () => {

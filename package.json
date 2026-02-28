@@ -72,7 +72,7 @@
             "editor/context": [
                 {
                     "command": "winccoa.ctrlTestFramework.startTestRunner",
-                    "when": "resourceFilename == 'testRuns.config' || resourceFilename == 'testRuns.json'",
+                    "when": "resourceFilename == 'testRuns.config'",
                     "group": "winccoa@1"
                 },
                 {
@@ -84,7 +84,7 @@
             "explorer/context": [
                 {
                     "command": "winccoa.ctrlTestFramework.startTestRunner",
-                    "when": "resourceFilename == 'testRuns.config' || resourceFilename == 'testRuns.json'",
+                    "when": "resourceFilename == 'testRuns.config'",
                     "group": "winccoa@1"
                 },
                 {

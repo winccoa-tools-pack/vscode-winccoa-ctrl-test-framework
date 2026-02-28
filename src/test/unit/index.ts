@@ -7,3 +7,4 @@ import './controllersAndBase.test.js';
 import './problemsReporter.test.js';
 import './extensionCommands.test.js';
 import './bugTrackerPrompt.test.js';
+import './workspaceScaffolder.test.js';

@@ -371,22 +371,18 @@ export class CtrlTfTestController implements vscode.Disposable {
         }
         this.autoDiscoveryEnabled = true;
 
-        const watcherConfig = vscode.workspace.createFileSystemWatcher('**/testRuns.config');
-        const watcherJson = vscode.workspace.createFileSystemWatcher('**/testRuns.json');
+        const watcher = vscode.workspace.createFileSystemWatcher('**/testRuns.config');
 
         const refresh = () => {
             void this.discoverTests();
         };
 
-        watcherConfig.onDidCreate(refresh, this, this.disposables);
-        watcherConfig.onDidChange(refresh, this, this.disposables);
-        watcherConfig.onDidDelete(refresh, this, this.disposables);
-        watcherJson.onDidCreate(refresh, this, this.disposables);
-        watcherJson.onDidChange(refresh, this, this.disposables);
-        watcherJson.onDidDelete(refresh, this, this.disposables);
+        watcher.onDidCreate(refresh, this, this.disposables);
+        watcher.onDidChange(refresh, this, this.disposables);
+        watcher.onDidDelete(refresh, this, this.disposables);
 
-        this.disposables.push(watcherConfig, watcherJson);
-        context.subscriptions.push(watcherConfig, watcherJson);
+        this.disposables.push(watcher);
+        context.subscriptions.push(watcher);
     }
 
     dispose(): void {

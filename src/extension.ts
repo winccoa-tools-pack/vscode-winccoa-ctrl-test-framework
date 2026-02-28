@@ -7,7 +7,9 @@ import { EXTENSION_CONFIG_SECTION, EXTENSION_ID, EXTENSION_NAME } from './const'
 import { parseOaJson } from './testframework/oaJson';
 import { cleanupCoreExtensionIntegration, setupCoreExtensionIntegration } from './otherExtensions';
 import {
+    getAvailableWinCCOAVersions,
     getRunnableProjects,
+    getWinCCOAInstallationPathByVersion,
     ProjEnvProject,
     ProjEnvProjectFileSysStruct,
 } from '@winccoa-tools-pack/npm-winccoa-core';
@@ -262,31 +264,36 @@ async function promptTestWorkspaceRootWithinFolder(
 
     const defaultAbs = path.resolve(workspaceFolder.uri.fsPath, defaultRel);
 
-    const choice = await vscode.window.showQuickPick(
+    type WorkspaceLocationPick = vscode.QuickPickItem & {
+        location: 'default' | 'custom';
+    };
+
+    const choice = await vscode.window.showQuickPick<WorkspaceLocationPick>(
         [
             {
                 label: 'Use default location',
                 description: defaultRel,
                 detail: defaultAbs,
-                kind: 'default' as const,
+                location: 'default',
             },
             {
                 label: 'Choose a custom location (relative path)',
                 description: 'Must be inside this VS Code workspace folder',
                 detail: workspaceFolder.uri.fsPath,
-                kind: 'custom' as const,
+                location: 'custom',
             },
         ],
         {
             title: 'Create TestFramework workspace',
             placeHolder: 'Select where the new WinCC OA test workspace should be created',
+            canPickMany: false,
         },
     );
     if (!choice) {
         return null;
     }
 
-    if (choice.kind === 'default') {
+    if (choice.location === 'default') {
         return defaultAbs;
     }
 
@@ -317,6 +324,50 @@ async function promptTestWorkspaceRootWithinFolder(
     return path.resolve(workspaceFolder.uri.fsPath, rel.trim());
 }
 
+/**
+ * Pick a WinCC OA version from installed versions.
+ * If only one version is available, returns it immediately without showing a picker.
+ * Returns `{ version, installPath }` or `null` if cancelled / none available.
+ */
+async function pickWinCCOAVersion(): Promise<{ version: string; installPath: string } | null> {
+    const versions = getAvailableWinCCOAVersions();
+
+    if (versions.length === 0) {
+        vscode.window.showWarningMessage(
+            'No WinCC OA installation found. The workspace will be created with placeholder paths that you can adjust later.',
+        );
+        return null;
+    }
+
+    let selected: string;
+
+    if (versions.length === 1) {
+        selected = versions[0];
+    } else {
+        const items = versions.map((v) => {
+            const instPath = getWinCCOAInstallationPathByVersion(v) ?? '';
+            return {
+                label: v,
+                description: instPath,
+            };
+        });
+
+        const picked = await vscode.window.showQuickPick(items, {
+            title: 'Select WinCC OA Version',
+            placeHolder: 'Choose the WinCC OA version for the new TestFramework workspace',
+        });
+
+        if (!picked) {
+            return null;
+        }
+
+        selected = picked.label;
+    }
+
+    const installPath = getWinCCOAInstallationPathByVersion(selected) ?? '';
+    return { version: selected, installPath };
+}
+
 async function createDefaultTestFrameworkWorkspace(): Promise<void> {
     const workspaceFolder = await pickWorkspaceFolderForScaffolding();
     if (!workspaceFolder) {
@@ -335,8 +386,15 @@ async function createDefaultTestFrameworkWorkspace(): Promise<void> {
         return;
     }
 
+    // Pick WinCC OA version (auto-selects when only one is installed)
+    const versionInfo = await pickWinCCOAVersion();
+
     try {
-        const result = await scaffoldDefaultTestWorkspace(rootAbs, { overwrite: false });
+        const result = await scaffoldDefaultTestWorkspace(rootAbs, {
+            overwrite: false,
+            oaVersion: versionInfo?.version,
+            oaInstallPath: versionInfo?.installPath,
+        });
 
         const relToWs = path.relative(workspaceFolder.uri.fsPath, rootAbs);
         const cfg = vscode.workspace.getConfiguration(
@@ -461,8 +519,8 @@ async function scanResultsAndRefreshUi(showNotification: boolean = true): Promis
 
     const rootPath = getTestWorkspaceRootPath();
     if (!rootPath) {
-        vscode.window.showWarningMessage(
-            'No WinCC OA test workspace found (missing testRuns.config/testRuns.json).',
+        await offerCreateDefaultWorkspaceOnce(
+            'No WinCC OA test workspace found (missing testRuns.config).',
         );
         return;
     }
@@ -897,6 +955,8 @@ async function startTestRunner(testRunId: string | null): Promise<void> {
                     '-n',
                     '-config',
                     configPath,
+                    // forca automated re-registration
+                    '-autofreg',
                 ]);
 
                 if (exitCode === 0) {
@@ -1024,24 +1084,14 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
     // from a central test environment.
     if (configuredRoot && path.isAbsolute(configuredRoot)) {
         const testRunsConfigPath = path.join(configuredRoot, 'testRuns.config');
-        const testRunsJsonPath = path.join(configuredRoot, 'testRuns.json');
-
         const configUri = vscode.Uri.file(testRunsConfigPath);
-        const jsonUri = vscode.Uri.file(testRunsJsonPath);
 
         try {
             await vscode.workspace.fs.stat(configUri);
             return setTestRunsFile(configUri, configuredRoot);
         } catch {
-            // File doesn't exist, try .json
-        }
-
-        try {
-            await vscode.workspace.fs.stat(jsonUri);
-            return setTestRunsFile(jsonUri, configuredRoot);
-        } catch {
-            vscode.window.showWarningMessage(
-                `No testRuns.config/testRuns.json found in configured test workspace root: ${configuredRoot}`,
+            await offerCreateDefaultWorkspaceOnce(
+                `No testRuns.config found in configured test workspace root: ${configuredRoot}`,
             );
             return null;
         }
@@ -1051,22 +1101,11 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
     for (const folder of workspaceFolders) {
         const testRootPath = path.join(folder.uri.fsPath, configuredRoot);
         const testRunsConfigPath = path.join(testRootPath, 'testRuns.config');
-        const testRunsJsonPath = path.join(testRootPath, 'testRuns.json');
-
-        // Check if either file exists
         const configUri = vscode.Uri.file(testRunsConfigPath);
-        const jsonUri = vscode.Uri.file(testRunsJsonPath);
 
         try {
             await vscode.workspace.fs.stat(configUri);
             return setTestRunsFile(configUri, testRootPath);
-        } catch {
-            // File doesn't exist, try .json
-        }
-
-        try {
-            await vscode.workspace.fs.stat(jsonUri);
-            return setTestRunsFile(jsonUri, testRootPath);
         } catch {
             // File doesn't exist, continue search
         }
@@ -1079,30 +1118,18 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
     );
 
     const exclude = '**/{node_modules,.git,out,dist}/**';
-    const [a, b] = await Promise.all([
-        vscode.workspace.findFiles('**/testRuns.config', exclude, 50),
-        vscode.workspace.findFiles('**/testRuns.json', exclude, 50),
-    ]);
-
-    const map = new Map<string, vscode.Uri>();
-    for (const uri of [...a, ...b]) {
-        map.set(uri.fsPath, uri);
-    }
-
-    const uris = Array.from(map.values());
+    const uris = await vscode.workspace.findFiles('**/testRuns.config', exclude, 50);
 
     if (uris.length === 0) {
-        vscode.window.showWarningMessage(
-            "No 'testRuns.config' or 'testRuns.json' found in the workspace.",
-        );
+        await offerCreateDefaultWorkspaceOnce("No 'testRuns.config' found in the workspace.");
         return null;
     }
 
     if (uris.length > 1) {
         vscode.window.showWarningMessage(
-            `Multiple 'testRuns.config' or 'testRuns.json' files found in the workspace:\n${uris
+            `Multiple 'testRuns.config' files found in the workspace:\n${uris
                 .map((u) => '- ' + vscode.workspace.asRelativePath(u, false))
-                .join('\n')}\nPlease ensure only one testRuns file is present.`,
+                .join('\n')}\nPlease ensure only one testRuns.config file is present.`,
         );
         return null;
     }
@@ -1222,6 +1249,24 @@ class OaTestSuiteDefinition {
 let cachedTestRunDefinitions: Record<string, OaTestRunDefinition> | null = null;
 let cachedTestWorkspaceRootPath: string | null = null;
 let cachedTestRunsFileUri: vscode.Uri | null = null;
+
+const CREATE_DEFAULT_WORKSPACE_ACTION = 'Create Default TestFramework Workspace';
+let didOfferCreateDefaultWorkspace = false;
+
+async function offerCreateDefaultWorkspaceOnce(message: string): Promise<void> {
+    if (didOfferCreateDefaultWorkspace) {
+        void vscode.window.showWarningMessage(message);
+        return;
+    }
+
+    didOfferCreateDefaultWorkspace = true;
+
+    const picked = await vscode.window.showWarningMessage(message, CREATE_DEFAULT_WORKSPACE_ACTION);
+
+    if (picked === CREATE_DEFAULT_WORKSPACE_ACTION) {
+        await vscode.commands.executeCommand('winccoa.ctrlTestFramework.createDefaultWorkspace');
+    }
+}
 
 export function getOaTestRunDefinitionById(id: string): OaTestRunDefinition | null {
     if (cachedTestRunDefinitions && id in cachedTestRunDefinitions) {

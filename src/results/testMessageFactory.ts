@@ -7,6 +7,24 @@ function isInformationalTestCase(testCase: TestCaseResult): boolean {
     return testCase.Method === 'oaUnitInfo' || testCase.Result === 'Undefined';
 }
 
+function normalizeStdStream(value: TestCaseResult['StdOut'] | TestCaseResult['StdErr']): string {
+    if (value === undefined || value === null) {
+        return '';
+    }
+    if (Array.isArray(value)) {
+        return value.map((v) => String(v)).join('\n');
+    }
+    return String(value);
+}
+
+function truncateForInlineMessage(value: string, maxChars: number): string {
+    const v = value.trim();
+    if (v.length <= maxChars) {
+        return v;
+    }
+    return v.slice(0, maxChars) + '…';
+}
+
 /**
  * Parsed source location from CTRL stack trace.
  */
@@ -97,6 +115,19 @@ export function formatTestCaseMessage(testCase: TestCaseResult): string {
         if (firstLoc) {
             const fileName = firstLoc.file.split(/[/\\]/).pop() || firstLoc.file;
             parts.push(`at ${fileName}:${firstLoc.line}`);
+        }
+    }
+
+    // StdOut/StdErr (WinCC OA 3.21+): helpful when Result is Undefined or when a test aborts.
+    if (testCase.Result !== 'Pass' && !isInformationalTestCase(testCase)) {
+        const stdErr = normalizeStdStream(testCase.StdErr);
+        const stdOut = normalizeStdStream(testCase.StdOut);
+        const max = 200;
+        if (stdErr) {
+            parts.push(`StdErr: ${truncateForInlineMessage(stdErr, max)}`);
+        }
+        if (stdOut) {
+            parts.push(`StdOut: ${truncateForInlineMessage(stdOut, max)}`);
         }
     }
 

@@ -4,6 +4,10 @@ import * as path from 'path';
 export type ScaffoldOptions = {
     /** If true, existing files will be overwritten. Default: false */
     overwrite?: boolean;
+    /** WinCC OA version string, e.g. '3.21'. Used in generated config files. */
+    oaVersion?: string;
+    /** Absolute path to the WinCC OA installation directory. */
+    oaInstallPath?: string;
 };
 
 export type ScaffoldResult = {
@@ -85,6 +89,7 @@ function defaultTestProjectConfig(): string {
             ID: 'TestProject_helloWorld',
             NAME: 'TestProject helloWorld',
             DESCRIPTION: 'My first test project.',
+            PACK_SEL: 2,
             TEST_MANAGERS: [
                 {
                     MANAGER_OPTIONS: 'examples/libs/classes/oaTest/OaTest.ctl -n',
@@ -112,8 +117,12 @@ function tfCustomizedReadmeContent(testWorkspaceRoot: string): string {
     ].join('\n');
 }
 
-function tfCustomizedConfigContent(testWorkspaceRoot: string): string {
+function tfCustomizedConfigContent(testWorkspaceRoot: string, opts: ScaffoldOptions): string {
     // Based on the documented example; paths are adapted to the chosen workspace root.
+    const version = opts.oaVersion ?? '3.21';
+    const oaPath = opts.oaInstallPath
+        ? toPosixPath(opts.oaInstallPath)
+        : `C:/Program Files/Siemens/WinCC_OA/${version}`;
     const rootPosix = toPosixPath(testWorkspaceRoot);
     const isWindows = process.platform === 'win32';
     const installPath = isWindows ? testWorkspaceRoot : rootPosix;
@@ -121,18 +130,18 @@ function tfCustomizedConfigContent(testWorkspaceRoot: string): string {
     return [
         '[general]',
         '#WinCC OA path',
-        'pvss_path = "C:/Program Files/Siemens/WinCC_OA/3.21"',
+        `pvss_path = "${oaPath}"`,
         '#TestFramework self',
-        'proj_path = "C:/Program Files/Siemens/WinCC_OA/3.21/TestFramework_3.21"',
+        `proj_path = "${oaPath}/TestFramework_${version}"`,
         '#global test project',
         `proj_path = "${toPosixPath(path.join(testWorkspaceRoot, 'Projects', 'Global'))}"`,
         '#customized testFramework project',
         `proj_path = "${toPosixPath(path.join(testWorkspaceRoot, 'Projects', 'TfCustomized'))}"`,
-        'proj_version = "3.21"',
+        `proj_version = "${version}"`,
         '#default languages',
         'langs = "de_AT.utf8"',
         'langs = "en_US.utf8"',
-        'langs = "ru_RU.utf8"',
+        'lang = "en_US.utf8"',
         'pmonPort = 5999',
         '[testFramework]',
         '#path with tests',
@@ -209,7 +218,7 @@ export async function scaffoldDefaultTestWorkspace(
     );
     await writeFileSmart(
         path.join(tfCustomizedConfigDir, 'config'),
-        tfCustomizedConfigContent(testWorkspaceRootPath),
+        tfCustomizedConfigContent(testWorkspaceRootPath, opts),
         opts,
         createdFiles,
         skippedFiles,

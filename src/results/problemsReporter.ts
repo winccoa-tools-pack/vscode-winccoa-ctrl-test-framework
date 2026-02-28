@@ -154,6 +154,27 @@ function buildDiagnosticMessage(tc: TestCaseResult, result: ParsedTestResult): s
         }
     }
 
+    // StdOut/StdErr (WinCC OA 3.21+): include a small snippet for debugging.
+    // Keep this short to avoid huge diagnostics in the Problems panel.
+    const normalizeStdStream = (v: TestCaseResult['StdOut'] | TestCaseResult['StdErr']): string => {
+        if (v === undefined || v === null) return '';
+        if (Array.isArray(v)) return v.map((x) => String(x)).join('\n');
+        return String(v);
+    };
+    const truncate = (v: string, max: number): string => {
+        const t = v.trim();
+        return t.length <= max ? t : t.slice(0, max) + '…';
+    };
+    const stdErr = normalizeStdStream(tc.StdErr);
+    const stdOut = normalizeStdStream(tc.StdOut);
+    const maxStreamChars = 500;
+    if (stdErr) {
+        parts.push(`StdErr: ${truncate(stdErr, maxStreamChars)}`);
+    }
+    if (stdOut) {
+        parts.push(`StdOut: ${truncate(stdOut, maxStreamChars)}`);
+    }
+
     parts.push(`Suite/Project: ${result.suiteId}/${result.projectName}`);
 
     return parts.join(' - ');

@@ -15,8 +15,8 @@ export interface TestCaseResult {
     Method?: string;
     /** Call stack at assertion point (use this for source navigation) */
     StackTrace?: string[];
-    /** Result status */
-    Result: 'Pass' | 'Fail' | 'Abort' | string;
+    /** Result status (some TestFramework versions/edge cases may omit this field) */
+    Result?: 'Pass' | 'Fail' | 'Abort' | string;
     /** Duration in seconds */
     Duration?: number;
     /** Actual value from test */
@@ -27,6 +27,10 @@ export interface TestCaseResult {
     ErrMsg?: string;
     /** Known bug tracking ID(s). When present, the failure can be downgraded to a warning. */
     KnownBug?: string | string[];
+    /** Optional STDOUT captured up to the point the test case was executed (WinCC OA 3.21+). */
+    StdOut?: string | string[];
+    /** Optional STDERR captured up to the point the test case was executed (WinCC OA 3.21+). */
+    StdErr?: string | string[];
     /** Start timestamp (ISO 8601) */
     StartTimeStamp?: string;
     /** End timestamp (ISO 8601) */
