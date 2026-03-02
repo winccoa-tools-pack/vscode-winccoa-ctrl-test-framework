@@ -153,7 +153,7 @@
         "glob": "^13.0.3",
         "globals": "^17.3.0",
         "husky": "^9.1.7",
-        "lint-staged": "^16.2.7",
+        "lint-staged": "^16.3.1",
         "markdownlint-cli": "^0.47.0",
         "mocha": "^11.7.5",
         "prettier": "^2.8.8",
