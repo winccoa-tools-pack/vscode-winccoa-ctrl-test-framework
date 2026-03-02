@@ -91,7 +91,9 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
-      - name: Build package
+      - name: Build extension bundle (webpack)
+        run: npm run compile
+      - name: Build tests (tsc)
         run: npm run compile:tsc
       - name: Setup virtual display (Linux)
         if: runner.os == 'Linux'
