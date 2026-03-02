@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { Buffer } from 'buffer';
-import { TestResultFile, ParsedTestResult, TestCaseResult } from './types';
+import { TestResultFile, ParsedTestResult } from './types';
 import { ExtensionOutputChannel } from '../extensionOutput';
 
 /**
@@ -45,8 +45,10 @@ export class TestResultParser {
         const results: ParsedTestResult[] = [];
 
         try {
-            const pattern = new vscode.RelativePattern(dirUri, '**/*.json');
-            const files = await vscode.workspace.findFiles(pattern, null, 10000);
+            // NOTE: vscode.workspace.findFiles() searches only within the currently opened
+            // workspace folders. If the configured WinCC_OA_Test root is an absolute path
+            // outside the workspace, we must fall back to manual filesystem traversal.
+            const files = await this.collectJsonFiles(dirUri);
 
             ExtensionOutputChannel.debug(
                 'ResultParser',
@@ -73,6 +75,44 @@ export class TestResultParser {
         }
 
         return results;
+    }
+
+    private async collectJsonFiles(dirUri: vscode.Uri): Promise<vscode.Uri[]> {
+        // Fast path: inside workspace -> use findFiles (handles exclude rules, etc.)
+        if (vscode.workspace.getWorkspaceFolder(dirUri)) {
+            const pattern = new vscode.RelativePattern(dirUri, '**/*.json');
+            return vscode.workspace.findFiles(pattern, null, 10000);
+        }
+
+        // External path -> recursive fs traversal
+        const out: vscode.Uri[] = [];
+        await this.walkDirectory(dirUri, out);
+        return out;
+    }
+
+    private async walkDirectory(dirUri: vscode.Uri, out: vscode.Uri[]): Promise<void> {
+        let entries: [string, vscode.FileType][];
+        try {
+            entries = await vscode.workspace.fs.readDirectory(dirUri);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            ExtensionOutputChannel.warn(
+                'ResultParser',
+                `Failed to read directory ${dirUri.fsPath}: ${message}`,
+            );
+            return;
+        }
+
+        for (const [name, type] of entries) {
+            const child = vscode.Uri.joinPath(dirUri, name);
+            if (type === vscode.FileType.Directory) {
+                await this.walkDirectory(child, out);
+            } else if (type === vscode.FileType.File) {
+                if (name.toLowerCase().endsWith('.json')) {
+                    out.push(child);
+                }
+            }
+        }
     }
 
     /**
@@ -120,10 +160,13 @@ export class TestResultParser {
         const testCases = result.TestCases ?? [];
         const statistic = result.Statistic;
 
+        const isInformational = (tc: { Result?: string; Method?: string }): boolean =>
+            tc.Method === 'oaUnitInfo' || tc.Result === 'Undefined';
+
         // Calculate statistics
         let passedTests = 0;
         let failedTests = 0;
-        let totalTests = testCases.length;
+        let totalTests: number;
 
         if (statistic) {
             passedTests = statistic.Passed;
@@ -132,12 +175,17 @@ export class TestResultParser {
         } else {
             // Count from test cases
             for (const tc of testCases) {
+                if (isInformational(tc)) {
+                    continue;
+                }
                 if (tc.Result === 'Pass') {
                     passedTests++;
                 } else {
                     failedTests++;
                 }
             }
+
+            totalTests = passedTests + failedTests;
         }
 
         // Determine overall status
@@ -173,27 +221,5 @@ export class TestResultParser {
             failedTests,
             scriptName,
         };
-    }
-
-    /**
-     * Extract script file path and line number from a test case.
-     */
-    extractLocation(testCase: TestCaseResult): { file: string; line: number } | null {
-        if (!testCase.Location) {
-            return null;
-        }
-
-        // Format: "\n    Script: C:\path\to\script.ctl\n    Line: 77"
-        const scriptMatch = testCase.Location.match(/Script:\s*([^\n]+)/i);
-        const lineMatch = testCase.Location.match(/Line:\s*(\d+)/i);
-
-        if (scriptMatch && lineMatch) {
-            return {
-                file: scriptMatch[1].trim(),
-                line: parseInt(lineMatch[1], 10),
-            };
-        }
-
-        return null;
     }
 }

@@ -7,7 +7,9 @@ import { EXTENSION_CONFIG_SECTION, EXTENSION_ID, EXTENSION_NAME } from './const'
 import { parseOaJson } from './testframework/oaJson';
 import { cleanupCoreExtensionIntegration, setupCoreExtensionIntegration } from './otherExtensions';
 import {
+    getAvailableWinCCOAVersions,
     getRunnableProjects,
+    getWinCCOAInstallationPathByVersion,
     ProjEnvProject,
     ProjEnvProjectFileSysStruct,
 } from '@winccoa-tools-pack/npm-winccoa-core';
@@ -15,7 +17,14 @@ import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/compon
 import { FlatTestController } from './testControllers/flatTestController';
 import { TreeTestController } from './testControllers/treeTestController';
 import { SuiteFolderTestController } from './testControllers/suiteFolderTestController';
-import { getTestResultWatcher, disposeTestResultWatcher } from './results';
+import {
+    disposeTestResultWatcher,
+    getTestResultWatcher,
+    ParsedTestResult,
+    ResultsProblemsReporter,
+} from './results';
+import { promptBugTrackerUrlTemplateOnActivation } from './bugTrackerPrompt';
+import { scaffoldDefaultTestWorkspace } from './testWorkspace/scaffolder';
 
 // Selected TestRunner project state
 let selectedTestRunnerProject: ProjEnvProject | null = null;
@@ -26,6 +35,9 @@ let flatTestController: FlatTestController | null = null;
 let treeTestController: TreeTestController | null = null;
 let suiteFolderTestController: SuiteFolderTestController | null = null;
 
+// Diagnostics (Problems panel) for failed test cases
+let resultsProblemsReporter: ResultsProblemsReporter | null = null;
+
 export async function activate(context: vscode.ExtensionContext) {
     // Initialize output channel
     const outputChannel = ExtensionOutputChannel.initialize();
@@ -35,21 +47,46 @@ export async function activate(context: vscode.ExtensionContext) {
     ExtensionOutputChannel.info('Extension', `Extension Path: ${context.extensionPath}`);
     ExtensionOutputChannel.debug('Extension', `VS Code Version: ${vscode.version}`);
 
+    // Offer a one-time (configurable) prompt to configure bug tracker links for KnownBug IDs.
+    // Skip during extension tests to avoid UI prompts interfering with the harness.
+    if (context.extensionMode !== vscode.ExtensionMode.Test) {
+        void promptBugTrackerUrlTemplateOnActivation();
+    }
+
     // Register multiple Test Explorer controllers for different views
-    flatTestController = new FlatTestController();
-    context.subscriptions.push(flatTestController);
+    const flatViewEnabled = vscode.workspace
+        .getConfiguration(EXTENSION_CONFIG_SECTION)
+        .get<boolean>('flatViewEnabled');
+    if (flatViewEnabled) {
+        flatTestController = new FlatTestController();
+        context.subscriptions.push(flatTestController);
+    }
 
-    treeTestController = new TreeTestController();
-    context.subscriptions.push(treeTestController);
+    const suiteFolderViewEnabled = vscode.workspace
+        .getConfiguration(EXTENSION_CONFIG_SECTION)
+        .get<boolean>('suiteFolderViewEnabled');
+    if (suiteFolderViewEnabled) {
+        suiteFolderTestController = new SuiteFolderTestController();
+        context.subscriptions.push(suiteFolderTestController);
+    }
 
-    suiteFolderTestController = new SuiteFolderTestController();
-    context.subscriptions.push(suiteFolderTestController);
+    const treeViewEnabled = vscode.workspace
+        .getConfiguration(EXTENSION_CONFIG_SECTION)
+        .get<boolean>('treeViewEnabled');
+    if (treeViewEnabled || (!flatViewEnabled && !suiteFolderViewEnabled)) {
+        treeTestController = new TreeTestController();
+        context.subscriptions.push(treeTestController);
+    }
 
     // Discover tests on all controllers initially
     void discoverAllTests();
 
     // After discovery completes, prompt to scan test results
     void promptAndScanResults();
+
+    // Surface failing assertions in VS Code Problems panel
+    resultsProblemsReporter = new ResultsProblemsReporter();
+    context.subscriptions.push(resultsProblemsReporter);
 
     // Setup Core extension integration if in automatic mode
     await setupCoreExtensionIntegration(context);
@@ -166,6 +203,235 @@ export async function activate(context: vscode.ExtensionContext) {
         },
     );
     context.subscriptions.push(startTestSuiteDisposable);
+
+    const scanResultsDisposable = vscode.commands.registerCommand(
+        'winccoa.ctrlTestFramework.scanResults',
+        async () => {
+            await scanResultsAndRefreshUi();
+        },
+    );
+    context.subscriptions.push(scanResultsDisposable);
+
+    const createDefaultWorkspaceDisposable = vscode.commands.registerCommand(
+        'winccoa.ctrlTestFramework.createDefaultWorkspace',
+        async () => {
+            await createDefaultTestFrameworkWorkspace();
+        },
+    );
+    context.subscriptions.push(createDefaultWorkspaceDisposable);
+}
+
+function isPathInside(parentPath: string, candidatePath: string): boolean {
+    const rel = path.relative(parentPath, candidatePath);
+    if (!rel) {
+        return true;
+    }
+    const startsOutside = rel.startsWith('..') || path.isAbsolute(rel);
+    return !startsOutside;
+}
+
+async function pickWorkspaceFolderForScaffolding(): Promise<vscode.WorkspaceFolder | null> {
+    const folders = vscode.workspace.workspaceFolders;
+    if (!folders || folders.length === 0) {
+        vscode.window.showWarningMessage(
+            'No workspace folder is open. Open a folder workspace first.',
+        );
+        return null;
+    }
+
+    if (folders.length === 1) {
+        return folders[0] ?? null;
+    }
+
+    const picked = await vscode.window.showQuickPick(
+        folders.map((f) => ({ label: f.name, description: f.uri.fsPath, folder: f })),
+        {
+            title: 'Select VS Code workspace folder',
+            placeHolder:
+                'Choose the workspace folder that should contain the TestFramework workspace',
+            matchOnDescription: true,
+        },
+    );
+    return picked?.folder ?? null;
+}
+
+async function promptTestWorkspaceRootWithinFolder(
+    workspaceFolder: vscode.WorkspaceFolder,
+): Promise<string | null> {
+    const cfg = vscode.workspace.getConfiguration(EXTENSION_CONFIG_SECTION, workspaceFolder.uri);
+    const configured = cfg.get<string>('testWorkspaceRoot') ?? 'WinCC_OA_Test';
+    const defaultRel = configured.trim() ? configured.trim() : 'WinCC_OA_Test';
+
+    const defaultAbs = path.resolve(workspaceFolder.uri.fsPath, defaultRel);
+
+    type WorkspaceLocationPick = vscode.QuickPickItem & {
+        location: 'default' | 'custom';
+    };
+
+    const choice = await vscode.window.showQuickPick<WorkspaceLocationPick>(
+        [
+            {
+                label: 'Use default location',
+                description: defaultRel,
+                detail: defaultAbs,
+                location: 'default',
+            },
+            {
+                label: 'Choose a custom location (relative path)',
+                description: 'Must be inside this VS Code workspace folder',
+                detail: workspaceFolder.uri.fsPath,
+                location: 'custom',
+            },
+        ],
+        {
+            title: 'Create TestFramework workspace',
+            placeHolder: 'Select where the new WinCC OA test workspace should be created',
+            canPickMany: false,
+        },
+    );
+    if (!choice) {
+        return null;
+    }
+
+    if (choice.location === 'default') {
+        return defaultAbs;
+    }
+
+    const rel = await vscode.window.showInputBox({
+        title: 'Custom TestFramework workspace path (relative)',
+        prompt: `Enter a relative path inside: ${workspaceFolder.uri.fsPath}`,
+        value: defaultRel,
+        validateInput: (value) => {
+            const v = value.trim();
+            if (!v) {
+                return 'Path is required.';
+            }
+            if (path.isAbsolute(v)) {
+                return 'Please enter a relative path (no drive letter / leading slash).';
+            }
+            const abs = path.resolve(workspaceFolder.uri.fsPath, v);
+            if (!isPathInside(workspaceFolder.uri.fsPath, abs)) {
+                return 'Path must be inside the opened VS Code workspace folder.';
+            }
+            return null;
+        },
+    });
+
+    if (!rel) {
+        return null;
+    }
+
+    return path.resolve(workspaceFolder.uri.fsPath, rel.trim());
+}
+
+/**
+ * Pick a WinCC OA version from installed versions.
+ * If only one version is available, returns it immediately without showing a picker.
+ * Returns `{ version, installPath }` or `null` if cancelled / none available.
+ */
+async function pickWinCCOAVersion(): Promise<{ version: string; installPath: string } | null> {
+    const versions = getAvailableWinCCOAVersions();
+
+    if (versions.length === 0) {
+        vscode.window.showWarningMessage(
+            'No WinCC OA installation found. The workspace will be created with placeholder paths that you can adjust later.',
+        );
+        return null;
+    }
+
+    let selected: string;
+
+    if (versions.length === 1) {
+        selected = versions[0];
+    } else {
+        const items = versions.map((v) => {
+            const instPath = getWinCCOAInstallationPathByVersion(v) ?? '';
+            return {
+                label: v,
+                description: instPath,
+            };
+        });
+
+        const picked = await vscode.window.showQuickPick(items, {
+            title: 'Select WinCC OA Version',
+            placeHolder: 'Choose the WinCC OA version for the new TestFramework workspace',
+        });
+
+        if (!picked) {
+            return null;
+        }
+
+        selected = picked.label;
+    }
+
+    const installPath = getWinCCOAInstallationPathByVersion(selected) ?? '';
+    return { version: selected, installPath };
+}
+
+async function createDefaultTestFrameworkWorkspace(): Promise<void> {
+    const workspaceFolder = await pickWorkspaceFolderForScaffolding();
+    if (!workspaceFolder) {
+        return;
+    }
+
+    const rootAbs = await promptTestWorkspaceRootWithinFolder(workspaceFolder);
+    if (!rootAbs) {
+        return;
+    }
+
+    if (!isPathInside(workspaceFolder.uri.fsPath, rootAbs)) {
+        vscode.window.showErrorMessage(
+            'The selected path is outside the opened VS Code workspace folder. Please choose a path within the workspace.',
+        );
+        return;
+    }
+
+    // Pick WinCC OA version (auto-selects when only one is installed)
+    const versionInfo = await pickWinCCOAVersion();
+
+    try {
+        const result = await scaffoldDefaultTestWorkspace(rootAbs, {
+            overwrite: false,
+            oaVersion: versionInfo?.version,
+            oaInstallPath: versionInfo?.installPath,
+        });
+
+        const relToWs = path.relative(workspaceFolder.uri.fsPath, rootAbs);
+        const cfg = vscode.workspace.getConfiguration(
+            EXTENSION_CONFIG_SECTION,
+            workspaceFolder.uri,
+        );
+        await cfg.update('testWorkspaceRoot', relToWs, vscode.ConfigurationTarget.WorkspaceFolder);
+
+        // Refresh discovery so the new testRuns.config is picked up without reload.
+        clearTestRunCache();
+        await findTestRunsFiles();
+        void discoverAllTests();
+
+        ExtensionOutputChannel.info(
+            'Workspace',
+            `Created/updated TestFramework workspace at: ${rootAbs} (created ${result.createdFiles.length} files, skipped ${result.skippedFiles.length})`,
+        );
+
+        const runNow = 'Run helloWorld (verify)';
+        const notNow = 'Not now';
+        const choice = await vscode.window.showInformationMessage(
+            'TestFramework workspace created. Start the TestRunner now to verify the setup?',
+            runNow,
+            notNow,
+        );
+
+        if (choice === runNow) {
+            await vscode.commands.executeCommand(
+                'winccoa.ctrlTestFramework.startTestRunner',
+                'helloWorld',
+            );
+        }
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        vscode.window.showErrorMessage(`Failed to create TestFramework workspace: ${message}`);
+        ExtensionOutputChannel.error('Workspace', `Failed to scaffold workspace: ${message}`);
+    }
 }
 
 async function discoverAllTests(): Promise<void> {
@@ -185,6 +451,13 @@ async function promptAndScanResults(): Promise<void> {
     // Wait a bit for test discovery to complete first
     await new Promise((resolve) => setTimeout(resolve, 500));
 
+    // Ensure we have discovered the test workspace root before deciding to skip.
+    // Discovery can be slightly delayed during activation (race with controllers),
+    // and without a root the result watcher would never start.
+    if (!getTestWorkspaceRootPath()) {
+        await findTestRunsFiles();
+    }
+
     const rootPath = getTestWorkspaceRootPath();
     if (!rootPath) {
         // No test workspace found, skip
@@ -203,23 +476,7 @@ async function promptAndScanResults(): Promise<void> {
     const watcher = getTestResultWatcher();
 
     if (choice === scanOption) {
-        await vscode.window.withProgress(
-            {
-                location: vscode.ProgressLocation.Notification,
-                title: 'Scanning test results...',
-                cancellable: false,
-            },
-            async (progress) => {
-                await watcher.scanAll();
-                const stats = watcher.getStatistics();
-
-                progress.report({ increment: 100 });
-
-                vscode.window.showInformationMessage(
-                    `Scanned ${stats.total} test results: ${stats.passed} passed, ${stats.failed} failed, ${stats.crashed} crashed`,
-                );
-            },
-        );
+        await scanResultsAndRefreshUi(false);
     }
 
     // Start the file watcher for live updates
@@ -248,7 +505,164 @@ async function promptAndScanResults(): Promise<void> {
         flatTestController?.updateResults(allResults);
         treeTestController?.updateResults(allResults);
         suiteFolderTestController?.updateResults(allResults);
+
+        // Update Problems panel diagnostics (debounced)
+        resultsProblemsReporter?.scheduleUpdate(allResults);
     });
+}
+
+async function scanResultsAndRefreshUi(showNotification: boolean = true): Promise<void> {
+    // Ensure test workspace root is known.
+    if (!getTestWorkspaceRootPath()) {
+        await findTestRunsFiles();
+    }
+
+    const rootPath = getTestWorkspaceRootPath();
+    if (!rootPath) {
+        await offerCreateDefaultWorkspaceOnce(
+            'No WinCC OA test workspace found (missing testRuns.config).',
+        );
+        return;
+    }
+
+    const watcher = getTestResultWatcher();
+
+    await vscode.window.withProgress(
+        {
+            location: vscode.ProgressLocation.Notification,
+            title: 'Scanning test results...',
+            cancellable: false,
+        },
+        async (progress) => {
+            // Make sure the watcher is running (safe even if already started).
+            watcher.start();
+
+            await watcher.scanAll();
+            const stats = watcher.getStatistics();
+            const allResults = watcher.getAllResults();
+
+            const summary = buildParsedResultsSummary(allResults);
+            logParsedResultsBreakdown(allResults);
+
+            // Update controllers + Problems
+            flatTestController?.updateResults(allResults);
+            treeTestController?.updateResults(allResults);
+            suiteFolderTestController?.updateResults(allResults);
+            resultsProblemsReporter?.scheduleUpdate(allResults);
+
+            progress.report({ increment: 100 });
+
+            if (showNotification) {
+                vscode.window.showInformationMessage(
+                    `Scanned ${stats.total} test results: ${stats.passed} passed, ${stats.failed} failed, ${stats.crashed} crashed.${summary}`,
+                );
+            }
+        },
+    );
+}
+
+function buildParsedResultsSummary(results: ParsedTestResult[]): string {
+    if (results.length === 0) {
+        return '';
+    }
+
+    const suiteCounts = new Map<string, number>();
+    const projectCounts = new Map<string, number>();
+    for (const r of results) {
+        suiteCounts.set(r.suiteId, (suiteCounts.get(r.suiteId) ?? 0) + 1);
+        const projectKey = `${r.suiteId}/${r.projectName}`;
+        projectCounts.set(projectKey, (projectCounts.get(projectKey) ?? 0) + 1);
+    }
+
+    const suites = Array.from(suiteCounts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([suiteId]) => suiteId);
+
+    const projects = Array.from(projectCounts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([key]) => key);
+
+    const suitePreview = suites.slice(0, 5).join(', ');
+    const projectPreview = projects.slice(0, 5).join(', ');
+
+    const suitePart = suites.length <= 5 ? suitePreview : `${suitePreview}, …`;
+    const projPart = projects.length <= 5 ? projectPreview : `${projectPreview}, …`;
+
+    return ` Parsed suites (${suites.length}): ${suitePart}. Parsed projects (${projects.length}): ${projPart}. Details in Output.`;
+}
+
+function logParsedResultsBreakdown(results: ParsedTestResult[]): void {
+    if (results.length === 0) {
+        ExtensionOutputChannel.info('Results', 'Scan summary: no result files found.');
+        return;
+    }
+
+    const bySuite = new Map<
+        string,
+        {
+            total: number;
+            passed: number;
+            failed: number;
+            crashed: number;
+            projects: Map<
+                string,
+                { total: number; passed: number; failed: number; crashed: number }
+            >;
+        }
+    >();
+
+    const bump = (
+        bucket: { total: number; passed: number; failed: number; crashed: number },
+        status: ParsedTestResult['status'],
+    ) => {
+        bucket.total++;
+        if (status === 'passed') bucket.passed++;
+        else if (status === 'failed') bucket.failed++;
+        else if (status === 'crashed') bucket.crashed++;
+    };
+
+    for (const r of results) {
+        const suite = bySuite.get(r.suiteId) ?? {
+            total: 0,
+            passed: 0,
+            failed: 0,
+            crashed: 0,
+            projects: new Map(),
+        };
+        bySuite.set(r.suiteId, suite);
+        bump(suite, r.status);
+
+        const proj = suite.projects.get(r.projectName) ?? {
+            total: 0,
+            passed: 0,
+            failed: 0,
+            crashed: 0,
+        };
+        suite.projects.set(r.projectName, proj);
+        bump(proj, r.status);
+    }
+
+    const suiteLines: string[] = [];
+    for (const [suiteId, suite] of Array.from(bySuite.entries()).sort(
+        (a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]),
+    )) {
+        suiteLines.push(
+            `- ${suiteId}: ${suite.total} files (${suite.passed} passed, ${suite.failed} failed, ${suite.crashed} crashed)`,
+        );
+
+        for (const [projectName, proj] of Array.from(suite.projects.entries()).sort(
+            (a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]),
+        )) {
+            suiteLines.push(
+                `  - ${projectName}: ${proj.total} files (${proj.passed} passed, ${proj.failed} failed, ${proj.crashed} crashed)`,
+            );
+        }
+    }
+
+    ExtensionOutputChannel.info(
+        'Results',
+        `Scan summary (suite/project breakdown):\n${suiteLines.join('\n')}`,
+    );
 }
 
 async function resolveTestSuiteFileUriFromArg(arg1?: unknown): Promise<vscode.Uri | null> {
@@ -371,6 +785,10 @@ export function deactivate() {
 
     // Dispose test result watcher
     disposeTestResultWatcher();
+
+    // Dispose Problems reporter
+    resultsProblemsReporter?.dispose();
+    resultsProblemsReporter = null;
 
     if (testRunnerProjectStatusBarItem) {
         testRunnerProjectStatusBarItem.dispose();
@@ -531,10 +949,14 @@ async function startTestRunner(testRunId: string | null): Promise<void> {
                 // Args: scriptName, [testRunId, '-n', '-config', configPath]
                 const exitCode = await ctrlComponent.start([
                     'testRunner.ctl',
-                    testRunId,
+                    "{'createDefaultWs':true,'registerGlobalProject':true,'registerAllTools':true,'registerAllTemplates':true,'usersToNotify':'','enableNotifications':false,'cleanOldResults':true,'cleanStoredProjects':true,'showLogViewer':false,'TfTestManager.checkForPossibleFreezeTests':true,'testRunId':'" +
+                        testRunId +
+                        "'}",
                     '-n',
                     '-config',
                     configPath,
+                    // forca automated re-registration
+                    '-autofreg',
                 ]);
 
                 if (exitCode === 0) {
@@ -657,26 +1079,33 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
     const config = vscode.workspace.getConfiguration(EXTENSION_CONFIG_SECTION);
     const configuredRoot = config.get<string>('testWorkspaceRoot', 'WinCC_OA_Test');
 
+    // Absolute-path mode: allow pointing directly at a WinCC_OA_Test folder anywhere.
+    // This is useful when the user opens a different workspace but wants to read results/config
+    // from a central test environment.
+    if (configuredRoot && path.isAbsolute(configuredRoot)) {
+        const testRunsConfigPath = path.join(configuredRoot, 'testRuns.config');
+        const configUri = vscode.Uri.file(testRunsConfigPath);
+
+        try {
+            await vscode.workspace.fs.stat(configUri);
+            return setTestRunsFile(configUri, configuredRoot);
+        } catch {
+            await offerCreateDefaultWorkspaceOnce(
+                `No testRuns.config found in configured test workspace root: ${configuredRoot}`,
+            );
+            return null;
+        }
+    }
+
     // Try to find testRuns.config in the configured path first (fast path)
     for (const folder of workspaceFolders) {
         const testRootPath = path.join(folder.uri.fsPath, configuredRoot);
         const testRunsConfigPath = path.join(testRootPath, 'testRuns.config');
-        const testRunsJsonPath = path.join(testRootPath, 'testRuns.json');
-
-        // Check if either file exists
         const configUri = vscode.Uri.file(testRunsConfigPath);
-        const jsonUri = vscode.Uri.file(testRunsJsonPath);
 
         try {
             await vscode.workspace.fs.stat(configUri);
             return setTestRunsFile(configUri, testRootPath);
-        } catch {
-            // File doesn't exist, try .json
-        }
-
-        try {
-            await vscode.workspace.fs.stat(jsonUri);
-            return setTestRunsFile(jsonUri, testRootPath);
         } catch {
             // File doesn't exist, continue search
         }
@@ -689,30 +1118,18 @@ export async function findTestRunsFiles(): Promise<vscode.Uri | null> {
     );
 
     const exclude = '**/{node_modules,.git,out,dist}/**';
-    const [a, b] = await Promise.all([
-        vscode.workspace.findFiles('**/testRuns.config', exclude, 50),
-        vscode.workspace.findFiles('**/testRuns.json', exclude, 50),
-    ]);
-
-    const map = new Map<string, vscode.Uri>();
-    for (const uri of [...a, ...b]) {
-        map.set(uri.fsPath, uri);
-    }
-
-    const uris = Array.from(map.values());
+    const uris = await vscode.workspace.findFiles('**/testRuns.config', exclude, 50);
 
     if (uris.length === 0) {
-        vscode.window.showWarningMessage(
-            "No 'testRuns.config' or 'testRuns.json' found in the workspace.",
-        );
+        await offerCreateDefaultWorkspaceOnce("No 'testRuns.config' found in the workspace.");
         return null;
     }
 
     if (uris.length > 1) {
         vscode.window.showWarningMessage(
-            `Multiple 'testRuns.config' or 'testRuns.json' files found in the workspace:\n${uris
+            `Multiple 'testRuns.config' files found in the workspace:\n${uris
                 .map((u) => '- ' + vscode.workspace.asRelativePath(u, false))
-                .join('\n')}\nPlease ensure only one testRuns file is present.`,
+                .join('\n')}\nPlease ensure only one testRuns.config file is present.`,
         );
         return null;
     }
@@ -832,6 +1249,24 @@ class OaTestSuiteDefinition {
 let cachedTestRunDefinitions: Record<string, OaTestRunDefinition> | null = null;
 let cachedTestWorkspaceRootPath: string | null = null;
 let cachedTestRunsFileUri: vscode.Uri | null = null;
+
+const CREATE_DEFAULT_WORKSPACE_ACTION = 'Create Default TestFramework Workspace';
+let didOfferCreateDefaultWorkspace = false;
+
+async function offerCreateDefaultWorkspaceOnce(message: string): Promise<void> {
+    if (didOfferCreateDefaultWorkspace) {
+        void vscode.window.showWarningMessage(message);
+        return;
+    }
+
+    didOfferCreateDefaultWorkspace = true;
+
+    const picked = await vscode.window.showWarningMessage(message, CREATE_DEFAULT_WORKSPACE_ACTION);
+
+    if (picked === CREATE_DEFAULT_WORKSPACE_ACTION) {
+        await vscode.commands.executeCommand('winccoa.ctrlTestFramework.createDefaultWorkspace');
+    }
+}
 
 export function getOaTestRunDefinitionById(id: string): OaTestRunDefinition | null {
     if (cachedTestRunDefinitions && id in cachedTestRunDefinitions) {

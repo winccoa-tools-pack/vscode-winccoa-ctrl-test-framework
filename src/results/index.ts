@@ -7,3 +7,20 @@ export {
     getTestResultWatcher,
     disposeTestResultWatcher,
 } from './testResultWatcher';
+export {
+    SourceLocation,
+    parseStackTraceEntry,
+    extractLocationFromTestCase,
+    createVscodeLocation,
+    formatTestCaseMessage,
+    createTestMessage,
+    createTestMessagesForFailures,
+    createSummaryMessage,
+} from './testMessageFactory';
+
+export {
+    ResultsProblemsReporter,
+    buildDiagnosticsByUri,
+    pickLatestResultsPerProject,
+    pickRelevantResultsPerProject,
+} from './problemsReporter';
