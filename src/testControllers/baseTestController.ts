@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
-import { ParsedTestResult } from '../results';
+import {
+    createSummaryMessage,
+    createTestMessagesForFailures,
+    getTestResultWatcher,
+    ParsedTestResult,
+} from '../results';
+import { getOaTestRunDefinitionById } from '../extension';
 
 /**
  * Base class for WinCC OA test controllers.
@@ -73,24 +79,186 @@ export abstract class BaseTestController implements vscode.Disposable {
 
                 const testRunId = this.extractTestRunId(item);
                 if (!testRunId) {
+                    run.appendOutput(
+                        'Skipped: No TEST_RUN_ID could be extracted for this item.\n',
+                        undefined,
+                        item,
+                    );
                     run.skipped(item);
                     continue;
                 }
 
                 try {
+                    const suiteId = this.tryResolveSuiteId(testRunId);
+                    const beforeMaxTimestamp = suiteId
+                        ? this.getMaxTimestampForSuite(suiteId)
+                        : null;
+
+                    run.appendOutput(`Running TEST_RUN_ID='${testRunId}'...\n`, undefined, item);
                     await vscode.commands.executeCommand(
                         'winccoa.ctrlTestFramework.startTestRunner',
                         testRunId,
                     );
-                    run.passed(item);
+
+                    const results = suiteId
+                        ? await this.waitForNewSuiteResults(suiteId, beforeMaxTimestamp, token)
+                        : [];
+
+                    if (results.length === 0) {
+                        run.appendOutput(
+                            `Finished TEST_RUN_ID='${testRunId}'. No result files found yet.\n`,
+                            undefined,
+                            item,
+                        );
+                        if (suiteId) {
+                            const hint =
+                                `No new TestFramework result JSON files were detected for suite '${suiteId}'. ` +
+                                `Check that 'winccoaCtrlTestFramework.testWorkspaceRoot' points at your WinCC_OA_Test folder, ` +
+                                `and that results are written to '<WinCC_OA_Test>/Results/Partly'.`;
+                            run.failed(item, new vscode.TestMessage(hint));
+                        } else {
+                            // No suite mapping available; fall back to a simple pass.
+                            run.passed(item);
+                        }
+                        continue;
+                    }
+
+                    const aggregate = this.aggregateResults(results);
+                    run.appendOutput(
+                        `Finished TEST_RUN_ID='${testRunId}'. ${aggregate.passed}/${aggregate.total} passed.\n`,
+                        undefined,
+                        item,
+                    );
+
+                    if (aggregate.failed > 0) {
+                        const summary = createSummaryMessage(
+                            aggregate.passed,
+                            aggregate.failed,
+                            aggregate.total,
+                        );
+                        run.failed(item, [summary, ...aggregate.failureMessages]);
+                    } else {
+                        run.passed(item);
+                    }
                 } catch (err) {
                     const msg = err instanceof Error ? err.message : String(err);
+                    run.appendOutput(
+                        `Failed to run TEST_RUN_ID='${testRunId}': ${msg}\n`,
+                        undefined,
+                        item,
+                    );
                     run.failed(item, new vscode.TestMessage(msg));
                 }
             }
         } finally {
             run.end();
         }
+    }
+
+    private tryResolveSuiteId(testRunId: string): string | null {
+        const def = getOaTestRunDefinitionById(testRunId);
+        return def?.testSuite?.id ?? null;
+    }
+
+    private getMaxTimestampForSuite(suiteId: string): number {
+        const watcher = getTestResultWatcher();
+        let max = 0;
+        for (const r of watcher.getAllResults()) {
+            if (r.suiteId === suiteId && r.timestamp > max) {
+                max = r.timestamp;
+            }
+        }
+        return max;
+    }
+
+    private async waitForNewSuiteResults(
+        suiteId: string,
+        beforeMaxTimestamp: number | null,
+        token: vscode.CancellationToken,
+    ): Promise<ParsedTestResult[]> {
+        const watcher = getTestResultWatcher();
+        const timeoutMs = 30_000;
+        const pollMs = 500;
+        const settleMs = 1_500;
+        const start = Date.now();
+
+        const previous = beforeMaxTimestamp ?? 0;
+
+        let targetGuid: string | null = null;
+        let lastCount = 0;
+        let lastChange = Date.now();
+
+        while (!token.isCancellationRequested && Date.now() - start < timeoutMs) {
+            const all = watcher.getAllResults().filter((r) => r.suiteId === suiteId);
+
+            // Detect the newest suite run by looking for any results newer than the previous max
+            // timestamp, then grouping all results by GUID (suite run identifier).
+            if (!targetGuid) {
+                let newest: ParsedTestResult | null = null;
+                for (const r of all) {
+                    if (r.timestamp <= previous) {
+                        continue;
+                    }
+                    if (!newest || r.timestamp > newest.timestamp) {
+                        newest = r;
+                    }
+                }
+
+                if (newest) {
+                    targetGuid = newest.guid;
+                    lastCount = 0;
+                    lastChange = Date.now();
+                }
+            }
+
+            if (targetGuid) {
+                const group = all.filter((r) => r.guid === targetGuid);
+
+                if (group.length !== lastCount) {
+                    lastCount = group.length;
+                    lastChange = Date.now();
+                }
+
+                // Wait until the set of result files for this GUID has settled, to avoid returning
+                // only the first project that wrote a result.
+                if (group.length > 0 && Date.now() - lastChange >= settleMs) {
+                    return group;
+                }
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, pollMs));
+        }
+
+        if (targetGuid) {
+            return watcher
+                .getAllResults()
+                .filter((r) => r.suiteId === suiteId && r.guid === targetGuid);
+        }
+
+        return [];
+    }
+
+    private aggregateResults(results: ParsedTestResult[]): {
+        total: number;
+        passed: number;
+        failed: number;
+        failureMessages: vscode.TestMessage[];
+    } {
+        let total = 0;
+        let passed = 0;
+        let failed = 0;
+        const failureMessages: vscode.TestMessage[] = [];
+
+        for (const r of results) {
+            total += r.totalTests;
+            passed += r.passedTests;
+            failed += r.failedTests;
+
+            const tcs = r.result.TestCases ?? [];
+            failureMessages.push(...createTestMessagesForFailures(tcs));
+        }
+
+        return { total, passed, failed, failureMessages };
     }
 
     /**

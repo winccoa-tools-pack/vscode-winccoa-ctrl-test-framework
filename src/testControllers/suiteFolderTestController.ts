@@ -29,8 +29,11 @@ interface SuiteFolderNode {
 export class SuiteFolderTestController extends BaseTestController {
     private testRunIdMap: Map<string, string> = new Map(); // itemId -> testRunId
 
-    constructor() {
-        super(SUITE_FOLDER_CONTROLLER_ID, SUITE_FOLDER_CONTROLLER_LABEL);
+    constructor(
+        id: string = SUITE_FOLDER_CONTROLLER_ID,
+        label: string = SUITE_FOLDER_CONTROLLER_LABEL,
+    ) {
+        super(id, label);
     }
 
     async discoverTests(): Promise<void> {

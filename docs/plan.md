@@ -62,6 +62,7 @@
 ### #17 - Reporting: performance (P2)
 
 - [ ] Performance metrics and reporting
+- [ ] Include per-testcase `StdOut` / `StdErr` (WinCC OA 3.21+) in report views for debugging
 
 ### #18 - Docs: usage (P1)
 
@@ -97,6 +98,110 @@
   - Explain test failures using result JSON
 
 ---
+
+## Planned Feature: VS Code command to create a default TestFramework workspace ✅
+
+- ✅ VS Code command: `winccoaCtrlTestFramework.createDefaultWorkspace`
+- ✅ Scaffolds complete workspace: `testRuns.config`, `TestSuites/suite_helloWorld/` (suite + project configs)
+- ✅ Scaffolds `Projects/TfCustomized/` with `config/config`, `config/progs`, and `README.md`
+- ✅ Interactive path selection (default or custom relative path, must be inside opened workspace folder)
+- ✅ Post-create verification prompt: offers to start `testRunner.ctl helloWorld -n`
+- ✅ Auto-prompt: when no `testRuns.config` is found during discovery, offers to create workspace (once per session)
+- ✅ WinCC OA version picker: auto-selects if only one version installed, shows QuickPick if multiple, uses `getAvailableWinCCOAVersions()` / `getWinCCOAInstallationPathByVersion()`
+- ✅ Scaffolded `TfCustomized` config uses selected WinCC OA version and install path (falls back to 3.21)
+- ✅ Updates `winccoaCtrlTestFramework.testWorkspaceRoot` setting after creation
+- ✅ Unit tests for scaffolder and command registration (including version parameterization)
+
+**Implementation files:**
+
+- `src/testWorkspace/scaffolder.ts` — file-system scaffolding logic
+- `src/extension.ts` — command handler, interactive prompts, auto-prompt on missing config
+- `src/test/unit/workspaceScaffolder.test.ts` — scaffolder unit tests
+
+**Manual reference procedure (from TestFramework "First steps")**
+
+<details>
+<summary>Expand for step-by-step manual setup</summary>
+
+1. Create a standard runnable WinCC OA project
+   - Add the `TestFramework_<Version>` project as a sub project.
+   - Recommendation: store this project in the TestFramework workspace under `Projects/TfCustomized`.
+
+2. Define a Test Workspace
+   - Create a new default Test-Workspace directory:
+     - Windows: `C:\\WinCC_OA_Test`
+     - Linux: `/opt/WinCC_OA_Test/`
+
+3. Open the project console and add a TestFramework CTRL manager
+   - Open the project console **without starting the project**.
+   - Add a new CTRL manager with start parameter: `testRunner.ctl -n`.
+   - Start `testRunner.ctl` once to create the basic folder structure in the TestFramework workspace.
+   - Configure that CTRL manager to start **manually** (otherwise tests can run in a loop).
+
+4. Define a TestFramework base configuration file
+   - Create `testRuns.config` in the base folder of the TestFramework workspace:
+     - Windows: `C:\\WinCC_OA_Test\\testRuns.config`
+     - Linux: `/opt/WinCC_OA_Test/testRuns.config`
+
+```json
+{
+  "TEST_RUNS":{
+    "helloWorld":{
+      "DESCRIPTION":"My first testrun",
+      "NAME":"helloWorld",
+      "TEST_SUITE":{
+        "CONFIG":"testSuite.config",
+        "ID":"suite_helloWorld"
+      }
+    }
+  }
+}
+```
+
+5. Create a test suite
+   - Create a suite folder under `TestSuites/` with the same name as the suite ID.
+     - Windows: `C:\\WinCC_OA_Test\\TestSuites\\suite_helloWorld`
+     - Linux: `/opt/WinCC_OA_Test/TestSuites/suite_helloWorld/`
+   - Create the suite config file:
+     - Windows: `C:\\WinCC_OA_Test\\TestSuites\\suite_helloWorld\\testSuite.config`
+     - Linux: `/opt/WinCC_OA_Test/TestSuites/suite_helloWorld/testSuite.config`
+
+```json
+{
+    "NAME": "Hello world test-suite",
+    "DESCRIPTION": "Execute example from WinCC OA",
+    "TEST_PROJECTS": [
+        "myUnitTest"
+    ]
+}
+```
+
+6. Define a test project
+   - Create the test project configuration:
+     - Windows: `C:\\WinCC_OA_Test\\TestSuites\\suite_helloWorld\\testProj.myUnitTest.config`
+     - Linux: `/opt/WinCC_OA_Test/TestSuites/suite_helloWorld/testProj.myUnitTest.config`
+
+```json
+{
+  "ID":"TestProject_helloWorld",
+  "NAME":"TestProject helloWorld",
+  "DESCRIPTION":"My first test project.",
+  "TEST_MANAGERS":[
+    {
+      "MANAGER_OPTIONS":"examples/libs/classes/oaTest/OaTest.ctl -n"
+    }
+  ]
+}
+```
+
+7. Run the tests
+   - Trigger the test run by starting the CTRL manager with `testRunner.ctl` and the testRunId:
+
+```shell
+testRunner.ctl helloWorld -n
+```
+
+</details>
 
 ## Priority Order (Next Steps)
 

@@ -36,8 +36,12 @@ export class TestResultWatcher implements vscode.Disposable {
     /**
      * Start watching the Results/Partly directory.
      */
-    start(): void {
-        const rootPath = getTestWorkspaceRootPath();
+    start(rootPathOverride?: string): void {
+        if (this.watcher) {
+            return;
+        }
+
+        const rootPath = rootPathOverride ?? getTestWorkspaceRootPath();
         if (!rootPath) {
             ExtensionOutputChannel.warn(
                 'ResultWatcher',
@@ -98,8 +102,8 @@ export class TestResultWatcher implements vscode.Disposable {
     /**
      * Scan all existing results.
      */
-    async scanAll(): Promise<ParsedTestResult[]> {
-        const rootPath = getTestWorkspaceRootPath();
+    async scanAll(rootPathOverride?: string): Promise<ParsedTestResult[]> {
+        const rootPath = rootPathOverride ?? getTestWorkspaceRootPath();
         if (!rootPath) {
             ExtensionOutputChannel.warn(
                 'ResultWatcher',

@@ -49,17 +49,22 @@ Three different views to explore and run your tests:
 
 ## Commands
 
-| Command                                             | Description                                      |
-| --------------------------------------------------- | ------------------------------------------------ |
-| `WinCC OA TestFramework: Start TestRunner`          | Run a test by TEST_RUN_ID (from testRuns.config) |
-| `WinCC OA TestFramework: Select TestRunner Project` | Choose the WinCC OA project for test execution   |
-| `WinCC OA TestFramework: Start Test Suite`          | Run tests from a testSuite.config file or folder |
+| Command                                                                | Description                                                       |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `WinCC OA TestFramework: Create Default TestFramework Workspace`        | Scaffold a default WinCC OA test workspace (`WinCC_OA_Test`)       |
+| `WinCC OA TestFramework: Start TestRunner`                              | Run a test by TEST_RUN_ID (from testRuns.config)                  |
+| `WinCC OA TestFramework: Select TestRunner Project`                     | Choose the WinCC OA project for test execution                    |
+| `WinCC OA TestFramework: Start Test Suite`                              | Run tests from a testSuite.config file or folder                  |
+| `WinCC OA TestFramework: Scan Test Results`                             | Rescan Results/Partly and refresh Problems/tests                  |
 
 ## Settings
 
-| Setting                                       | Default         | Description                                                                     |
-| --------------------------------------------- | --------------- | ------------------------------------------------------------------------------- |
-| `winccoaCtrlTestFramework.testWorkspaceRoot`  | `WinCC_OA_Test` | Relative path to the test workspace root directory containing `testRuns.config` |
+| Setting                                                               | Default         | Description                                                                     |
+| --------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------- |
+| `winccoaCtrlTestFramework.testWorkspaceRoot`                           | `WinCC_OA_Test` | Relative path to the test workspace root directory containing `testRuns.config` |
+| `winccoaCtrlTestFramework.knownBugAsWarning`                           | `true`          | Report KnownBug failures as warnings in Problems                                |
+| `winccoaCtrlTestFramework.bugTrackerUrlTemplate`                       | `""`           | URL template for KnownBug links (use `{id}` placeholder)                        |
+| `winccoaCtrlTestFramework.promptForBugTrackerUrlTemplateOnStartup`     | `true`          | Prompt on activation to set the bug tracker URL template (Yes/No/Never)         |
 
 ## Extension Dependencies
 
