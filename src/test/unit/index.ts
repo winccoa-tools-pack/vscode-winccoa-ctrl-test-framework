@@ -1,3 +1,10 @@
 import './ctrlTfTestController.test.js';
 import './oaJsonParser.test.js';
 import './testResultParser.test.js';
+import './testResultWatcher.test.js';
+import './testMessageFactory.test.js';
+import './controllersAndBase.test.js';
+import './problemsReporter.test.js';
+import './extensionCommands.test.js';
+import './bugTrackerPrompt.test.js';
+import './workspaceScaffolder.test.js';
