@@ -16,7 +16,7 @@
     },
     "homepage": "https://github.com/winccoa-tools-pack/vscode-winccoa-ctrl-test-framework#readme",
     "engines": {
-        "vscode": "^1.109.2"
+        "vscode": "^1.110.0"
     },
     "categories": [
         "Testing"
