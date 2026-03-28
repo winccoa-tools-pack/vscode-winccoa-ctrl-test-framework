@@ -33,7 +33,6 @@ jobs:
       workflows: |
         CI/CD Pipeline
         PR Labels
-        Git Flow Validation
       timeout_seconds: 1800
       poll_interval_seconds: 10
 
