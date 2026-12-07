@@ -134,9 +134,6 @@
     ],
     "scripts": {
         "vscode:prepublish": "npm run compile",
-        "check:changelog": "node scripts/check-changelog-version.mjs",
-        "generate:changelog": "node scripts/generate-changelog.mjs",
-        "generate:changelog:write": "node scripts/generate-changelog.mjs --write",
         "compile": "webpack",
         "clean:out": "node -e \"require('fs').rmSync('out',{ recursive:true, force:true, maxRetries:10, retryDelay:200 })\"",
         "clean:out-tests": "node -e \"try{require('fs').rmSync('out/test',{ recursive:true, force:true, maxRetries:10, retryDelay:200 })}catch(e){console.warn('clean:out-tests skipped:', e.message)}\"",
