@@ -21,39 +21,11 @@ updates:
     labels:
       - "dependencies"
       - "size/small"
-    # Group related updates together
+    # Group scheduled npm patch and minor updates; keep major updates separate
     groups:
-      # Group all TypeScript related dependencies
-      typescript:
+      npm-patch-minor:
         patterns:
-          - "typescript"
-          - "@types/*"
-          - "ts-*"
-        update-types:
-          - "minor"
-          - "patch"
-      
-      
-      # Group testing dependencies
-      testing:
-        patterns:
-          - "*test*"
-          - "*jest*"
-          - "*mocha*"
-          - "*chai*"
-          - "@types/node"
-        update-types:
-          - "minor"
-          - "patch"
-      
-      # Group development tools
-      dev-tools:
-        patterns:
-          - "eslint*"
-          - "prettier*"
-          - "@typescript-eslint/*"
-          - "webpack*"
-          - "esbuild*"
+          - "*"
         update-types:
           - "minor"
           - "patch"
